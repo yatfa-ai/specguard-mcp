@@ -979,12 +979,17 @@ describe("repositoryTarget — the singular/plural (path, credential) pair, chos
     assert.equal(api.credential.variable, "SPECGUARD_API_KEY");
   });
 
-  it("refuses the singular arm when the sgk_ slot is unset — even with a member key present", () => {
-    // The wiring pin for the arm above: the singular path belongs to
-    // `requireApiConfig` specifically, never to whichever member helper reads
-    // `SPECGUARD_USER_API_KEY`. Swapping the seam's singular arm to a member
-    // helper turns this pin and the one above red together, and with them
-    // every tool pin that rides the singular path.
+  it("refuses the singular arm with the member-key sentence when only a member key is held", () => {
+    // The wiring pin for the arm above, updated for prefix classification: the
+    // singular path still belongs to `requireApiConfig` specifically, never to
+    // whichever member helper reads `SPECGUARD_USER_API_KEY` — a member key on
+    // the singular path is refused HERE, before any request, never sent to a
+    // 401 at the deployment. What changed with prefix classification is the
+    // SENTENCE: a valid `sgu_` key held while the `sgk_` slot is empty is not
+    // a missing key, so the refusal names the key actually held and the
+    // `repository` remedy, and neither the `sgk_` variable nor a key to mint —
+    // sending this operator to set a variable is precisely the false advice
+    // the sentence exists to stop.
     assert.throws(
       () =>
         repositoryTarget(
@@ -997,8 +1002,78 @@ describe("repositoryTarget — the singular/plural (path, credential) pair, chos
         ),
       (error: unknown) => {
         assert.ok(error instanceof Error);
+        assert.match(error.message, /sgu_… user key/);
+        assert.match(error.message, /Pass `repository` \(a numeric id from `list_repositories`\)/);
+        assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
+        assert.doesNotMatch(error.message, /sgk_/);
+        return true;
+      },
+    );
+  });
+
+  it("describes the AGENT key in the member-key sentence, and it is the credential the plural arm would use", () => {
+    // The precedence mirror: when both member keys are held, the agent key
+    // wins the plural arm (`requireUserOrAgentApiConfig`), so the sentence
+    // names the agent key — the credential a `repository` ask would actually
+    // travel under — rather than the user key sitting beside it.
+    assert.throws(
+      () =>
+        repositoryTarget(
+          loadConfig({
+            SPECGUARD_ENDPOINT: "https://sg.example.com",
+            SPECGUARD_AGENT_API_KEY: "sga_test",
+            SPECGUARD_USER_API_KEY: "sgu_test",
+          }),
+          undefined,
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /sga_… agent key/);
+        assert.doesNotMatch(error.message, /sgu_/);
+        assert.doesNotMatch(error.message, /SPECGUARD_/);
+        return true;
+      },
+    );
+  });
+
+  it("keeps the nothing-set sentence on the singular arm unchanged", () => {
+    // The third branch of the repository-less arm: with no key of any kind
+    // held, nothing about the member-key sentence applies — an operator with
+    // no key still needs to be told to mint one, and the shared body's
+    // endpoint-and-key message is exactly that sentence.
+    assert.throws(
+      () =>
+        repositoryTarget(
+          loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com" }),
+          undefined,
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
         assert.match(error.message, /SPECGUARD_API_KEY is not set/);
         assert.match(error.message, /an sgk_… key/);
+        return true;
+      },
+    );
+  });
+
+  it("does not prefix-match a partial kind — sgb_ is not an sga_ key", () => {
+    // A made-up fourth prefix names no slot, so it stays in the slot of the
+    // variable it was set in and the member-key sentence describes it without
+    // claiming a kind — the same honesty rule the sentence applies to any
+    // value no prefix names.
+    assert.throws(
+      () =>
+        repositoryTarget(
+          loadConfig({
+            SPECGUARD_ENDPOINT: "https://sg.example.com",
+            SPECGUARD_AGENT_API_KEY: "sgb_test",
+          }),
+          undefined,
+        ),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.match(error.message, /the configured key is not a repository key/);
+        assert.doesNotMatch(error.message, /sga_/);
         return true;
       },
     );

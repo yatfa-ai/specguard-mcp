@@ -220,7 +220,12 @@ const nearDuplicateClusters: ToolDefinition = {
     "credential, whichever is set, on `GET /api/v1/repositories/:id` — SPECGUARD_AGENT_API_KEY " +
     "(an sga_… agent key, whose mint-time granted repository set bounds the answer) preferred, " +
     "and, when that is not set, SPECGUARD_USER_API_KEY (an sgu_… key — a PERSON key, whose " +
-    "accessible set bounds the answer instead); with both set the agent key wins. The server " +
+    "accessible set bounds the answer instead); with both set the agent key wins. One key of " +
+    "ANY kind can sit under SPECGUARD_API_KEY — it is classified by its prefix (sgk_ → " +
+    "repository, sgu_ → user, sga_ → agent) — but a repository-less census still needs an " +
+    "sgk_… key there (or a `repository`): held only an agent or user key, the call is " +
+    "refused with the real cause and the `repository` remedy, never told to set a variable " +
+    "or mint a key. The server " +
     "owns the refusals on that path: a repository outside the presented credential's grant " +
     "answers 404, person and agent alike. " +
     "The response is the endpoint's full body with the asked-for block OPENED (`near_duplicates` by " +
@@ -250,7 +255,10 @@ const nearDuplicateClusters: ToolDefinition = {
           "not exist — person and agent alike. The census itself is identical on " +
           "either path: same block, same caps, same disclosure keys. " +
           "Omit it — or pass a blank — and the call is byte-for-byte the singular one under " +
-          "SPECGUARD_API_KEY, exactly as before this argument existed.",
+          "SPECGUARD_API_KEY, exactly as before this argument existed. One key of ANY kind can " +
+          "sit under SPECGUARD_API_KEY (classified by its prefix); a singular census needs an " +
+          "sgk_… key there, and with only an agent or user key held it is refused with the " +
+          "`repository` remedy instead of a missing-variable sentence.",
       },
       summary: {
         type: "boolean",

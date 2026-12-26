@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ENDPOINT_VARIABLE,
   requireAgentApiConfig,
   requireApiConfig,
   requireEndpointApiConfig,
@@ -8,7 +9,7 @@ import {
   type Config,
   type CredentialledApiConfig,
 } from "../config.js";
-import { ApiError } from "../errors.js";
+import { ApiError, ConfigError } from "../errors.js";
 
 /**
  * The SpecGuard HTTP client — a Bearer key and a path, and nothing else.
@@ -770,6 +771,21 @@ function notFoundMessage(body: string): string | undefined {
  * one branch that used to be carried as a copy in each of the two tools
  * that ask over this axis.
  *
+ * The repository-less arm gained a middle branch, and it exists because the
+ * slots now hold whatever kind their operator filed there: with prefix
+ * classification in `loadConfig`, a valid agent or user key under ANY of the
+ * three variables leaves the `sgk_` slot empty while a perfectly good member
+ * key is held. Sending that operator to "set SPECGUARD_API_KEY" is false
+ * advice — they HAVE a key; what they lack is a way to make a repository-less
+ * ask name one repository. The member-key branch states the real cause (which
+ * kind of key is configured, said from its prefix) and the real next step
+ * (`repository`, a numeric id from `list_repositories`, which routes this ask
+ * through the plural endpoint the key is served by) — and names no variable to
+ * set and no key to mint, because neither is the fix. Only the nothing-set
+ * case falls through to `requireApiConfig`, whose message — endpoint and
+ * `SPECGUARD_API_KEY` missing together — is unchanged: an operator with no
+ * key at all still needs to be told to mint one.
+ *
  * Both such tools call it — `near-duplicate-clusters.ts` and
  * `repository-overview.ts` — and a tool that grows a `repository` argument
  * joins by calling this, not by re-spelling the branch. Blank-string and
@@ -781,15 +797,65 @@ export function repositoryTarget(
   config: Config,
   repository: string | undefined,
 ): { api: CredentialledApiConfig; path: string } {
-  const api =
-    repository === undefined
-      ? requireApiConfig(config)
-      : requireUserOrAgentApiConfig(config);
-  const path =
-    repository === undefined
-      ? "/api/v1/repository"
-      : `/api/v1/repositories/${encodeURIComponent(repository)}`;
-  return { api, path };
+  if (repository !== undefined) {
+    return {
+      api: requireUserOrAgentApiConfig(config),
+      path: `/api/v1/repositories/${encodeURIComponent(repository)}`,
+    };
+  }
+  if (config.apiKey !== undefined) {
+    return { api: requireApiConfig(config), path: "/api/v1/repository" };
+  }
+  if (config.agentApiKey !== undefined || config.userApiKey !== undefined) {
+    throw repositoryLessMemberKeyError(config);
+  }
+  return { api: requireApiConfig(config), path: "/api/v1/repository" };
+}
+
+/**
+ * The `ConfigError` for a repository-less ask that holds only a member key —
+ * the cause named from the key's prefix, the remedy the `repository`
+ * argument, and neither a variable to set nor a key to mint.
+ *
+ * Which kind is described is the agent key first, then the user key — the
+ * same precedence `requireUserOrAgentApiConfig` applies on the plural arm, so
+ * the sentence always names the credential a `repository` ask would actually
+ * travel under. The description reads the PREFIX, not the slot: a slot can
+ * hold a value no prefix names (an operator's unprefixed token), and calling
+ * that "an sga_… agent key" would be the same wrong-cause naming this error
+ * exists to stop. For such a value the sentence says only what is true —
+ * the configured key does not name a repository.
+ *
+ * A missing endpoint joins the sentence, in the shared body's one-message
+ * spirit: an operator who set only an agent key and no endpoint should not
+ * fix one problem, re-call, and meet the other.
+ */
+function repositoryLessMemberKeyError(config: Config): ConfigError {
+  const endpointVariable = config.endpointVariable ?? DEFAULT_ENDPOINT_VARIABLE;
+
+  let cause: string;
+  if (config.agentApiKey !== undefined) {
+    cause = config.agentApiKey.startsWith("sga_")
+      ? "the configured key is an sga_… agent key; it reaches a set of repositories granted onto it and does not name one"
+      : "the configured key is not a repository key; it does not name a repository";
+  } else {
+    cause = config.userApiKey?.startsWith("sgu_")
+      ? "the configured key is an sgu_… user key; it speaks for a person and does not name a repository"
+      : "the configured key is not a repository key; it does not name a repository";
+  }
+
+  const endpointClause =
+    config.endpoint === undefined
+      ? ` Also, ${endpointVariable} is not set in the MCP server's environment — ` +
+        "set it in your MCP client's server config (it is your deployment's root URL)."
+      : "";
+
+  return new ConfigError(
+    `This tool talks to a SpecGuard deployment, and ${cause}. ` +
+      "Pass `repository` (a numeric id from `list_repositories`) to ask about one repository." +
+      endpointClause +
+      " Tools that do not reach the deployment are unaffected.",
+  );
 }
 
 export {

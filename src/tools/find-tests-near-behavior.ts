@@ -88,7 +88,11 @@ const findTestsNearBehavior: ToolDefinition = {
     "repository key (SPECGUARD_API_KEY) on `GET /api/v1/repository`; with `repository`, EITHER member " +
     "credential on `GET /api/v1/repositories/:id` — SPECGUARD_AGENT_API_KEY (an sga_… agent key) " +
     "preferred, and, when that is not set, SPECGUARD_USER_API_KEY (an sgu_… person key); with both set " +
-    "the agent key wins. The server owns the refusals on that path: a repository outside the presented " +
+    "the agent key wins. One key of ANY kind can sit under SPECGUARD_API_KEY — it is classified by " +
+    "its prefix (sgk_ → repository, sgu_ → user, sga_ → agent) — but a repository-less ask still " +
+    "needs an sgk_… key there (or a `repository`): held only an agent or user key, the ask is " +
+    "refused with the real cause and the `repository` remedy, never told to set a variable or mint " +
+    "a key. The server owns the refusals on that path: a repository outside the presented " +
     "credential's grant answers 404, person and agent alike. " +
     "The response is the endpoint's full body with the `near` block OPENED, passed through unmodified — " +
     "with the one surface difference `get_repository_overview` documents for its own `repository` ask: " +
@@ -120,7 +124,10 @@ const findTestsNearBehavior: ToolDefinition = {
           "key, whose accessible set is the boundary instead); with both set the agent key " +
           "wins. A repository outside the presented credential's grant answers 404, " +
           "indistinguishable from one that does not exist. " +
-          "Omit it — or pass a blank — and the call is the singular one under SPECGUARD_API_KEY.",
+          "Omit it — or pass a blank — and the call is the singular one under SPECGUARD_API_KEY. " +
+          "One key of ANY kind can sit under SPECGUARD_API_KEY (classified by its prefix); a " +
+          "singular ask needs an sgk_… key there, and with only an agent or user key held it is " +
+          "refused with the `repository` remedy instead of a missing-variable sentence.",
       },
       limit: {
         type: "integer",
