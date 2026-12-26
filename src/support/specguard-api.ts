@@ -750,13 +750,14 @@ function platformUnauthorizedMessage(body: string): string | undefined {
  * reader toward the wrong remedy, the same defect class the 401 branch's
  * wrong-kind sentence was.
  *
- * SURFACING IT IS THE OPPOSITE OF RESHAPING IT, the revoked-credential
+ * SURFACING IT IS THE OPPOSITE OF RESHAPING IT, the platform-sentence
  * doctrine verbatim: the platform's sentence is handed through with no
  * prefix and no framing, because it is already complete. The 404 status still
  * rides the `ApiError`.
  *
  * The discriminator is the `error` FIELD, never the presence of a `message` —
- * the same field-keyed doctrine the 401 arm applies to `reason: "revoked"`:
+ * the same field-keyed doctrine the 401 arm applies to a body whose `reason`
+ * names one of its causes:
  * a 404 from anything that is not this contract (a proxy's HTML, an empty
  * body, JSON with some other `error`) still names no cause at all, so the
  * canned endpoint-hint sentence stays the contract for everything that is not
