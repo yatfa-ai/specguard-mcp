@@ -1433,6 +1433,32 @@ describe("get_repository_overview — failures an agent can act on", () => {
     assert.match(error.message, /per-repository/);
   });
 
+  it("surfaces the platform's wrong-kind sentence verbatim when the 401 names its cause", async () => {
+    // SPGD-2154 answers a wrong-kind key with `reason: "wrong_kind"` and a
+    // sentence naming the kind presented and the kinds this endpoint accepts —
+    // the diagnosis the canned fallback above only guesses at. The bridge
+    // hands the sentence through verbatim, so the agent reads the deployment's
+    // own words and never a key lecture naming a variable whose value was
+    // fine. The body still tests the SGK slot (this tool's credential), and
+    // the sentence describes the token as an sgu_ personal key presented to a
+    // repository endpoint — the exact scenario the reason exists for.
+    const WRONG_KIND =
+      "That token is a personal key (sgu_), and this endpoint answers to a repository key (sgk_). " +
+      "Send one of those kinds — if the key works on an endpoint that accepts its kind, " +
+      "it is not the problem here.";
+    const body = JSON.stringify({ error: "unauthorized", reason: "wrong_kind", message: WRONG_KIND });
+
+    const error = await rejects(
+      getRepositoryOverview.run({}, toolContext({ env: ENV, fetch: stubFetch({ status: 401, body }).fetch })),
+      /answers to a repository key/,
+    );
+
+    assert.equal(error.message, WRONG_KIND);
+    assert.equal((error as ApiError).status, 401);
+    assert.doesNotMatch(error.message, /must be an/);
+    assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
+  });
+
   it("explains a 404 as an endpoint problem", async () => {
     await rejects(
       getRepositoryOverview.run({}, toolContext({ env: ENV, fetch: stubFetch({ status: 404 }).fetch })),

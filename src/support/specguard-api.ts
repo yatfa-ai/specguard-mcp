@@ -508,17 +508,22 @@ function timedOut(api: ApiConfig): ApiError {
  *
  * 401 is called out by name because it is the one an operator will actually
  * hit. SpecGuard's 401 body is a contract — `{error: "unauthorized"}` plus a
- * `message` — in which `reason` appears on exactly one fork: a token whose
- * digest resolves a REVOKED key answers `reason: "revoked"` with a message
- * naming the remedy. The backend licenses that disclosure precisely because
- * only someone presenting the exact token can land on the branch, so where the
- * body carries it, this one stops discarding the body and hands the platform's
- * sentence through (`revokedCredentialMessage` below) — the same
+ * `message` — in which `reason` appears on every ROUTED cause (SPGD-2154): a
+ * token whose prefix or digest misses, a header that never arrived, a key of
+ * the wrong kind, or a digest that resolves a REVOKED key each answers with a
+ * `reason` in `revoked | missing | not_a_specguard_key | wrong_kind |
+ * unrecognized` and a message naming the remedy, composed by the backend from
+ * its declaration and the presented token's prefix alone. The backend licenses
+ * those disclosures (the prefix and digest reads run on exactly what the
+ * caller carried, and the sentences name no row), so where the body carries a
+ * named cause this one stops discarding the body and hands the platform's
+ * sentence through (`platformUnauthorizedMessage` below) — the same
  * surfacing-not-reshaping doctrine `refusalMessage` follows for 400/403. In
- * EVERY other case — `reason` absent, a blank or non-string `message`, a body
- * that does not parse — the generic body still names no cause at all, so the
- * useful half of the diagnosis is supplied from this side and the key keeps
- * reading as an unknown key.
+ * EVERY other case — no `reason` at all (the fail-closed body, and every 401
+ * an older deployment renders), a `reason` outside that set, a blank or
+ * non-string `message`, a body that does not parse — the body still names no
+ * cause at all, so the useful half of the diagnosis is supplied from this side
+ * and the key keeps reading as an unknown key.
  *
  * WHICH VARIABLE AND WHICH PREFIX ARE READ OFF `api.credential`, never spelled
  * out here. SpecGuard has three credential kinds that refuse each other's
@@ -529,25 +534,28 @@ function timedOut(api: ApiConfig): ApiError {
  * variable its operator may never have touched. That is the same defect
  * `endpointVariable` fixes one branch down, and it gets the same remedy rather
  * than a second hardcoded string: a tool added later inherits correct naming
- * from the `require*` helper it already calls.
+ * from the `require*` helper it already calls. That canned sentence is now the
+ * FALLBACK for the bodies above, not the 401 answer in general: a deployment
+ * on SPGD-2154 or newer answers most 401s with its own sentence, and this
+ * side's wording only speaks when the body names no cause.
  *
  * The canned sentence is CREDENTIAL-CONDITIONAL since SPGD-1200: a
  * credential-free ask cannot have a KEY problem — it presented no key, and the
  * endpoint it reads (`/version`) never authenticates — so sentencing it to a
  * `must be an … key` lecture would name a variable its operator never needed
  * to set. With no credential bound the branch falls through to the generic
- * sentence below, which shows what actually came back. The revoked-key arm
- * above stays unconditional on purpose: it is keyed on the BODY the platform
- * served, not on what this side sent, and surfacing the platform's own
- * sentence is never the wrong answer.
+ * sentence below, which shows what actually came back. The platform-sentence
+ * arm above stays unconditional on purpose: it is keyed on the BODY the
+ * platform served, not on what this side sent, and surfacing the platform's
+ * own sentence is never the wrong answer.
  */
 function describeFailure(status: number, body: string, api: ApiConfig): ApiError {
   if (status === 401) {
-    // The one 401 whose cause the platform names itself. Everything else —
+    // Every 401 whose cause the platform names itself. Everything else —
     // including an unparseable body — must keep reading as an unknown key, so
     // the fallback below stays byte-identical to what it has always been.
-    const revoked = revokedCredentialMessage(body);
-    if (revoked !== undefined) return new ApiError(revoked, status);
+    const platformMessage = platformUnauthorizedMessage(body);
+    if (platformMessage !== undefined) return new ApiError(platformMessage, status);
 
     // A credential-free ask falls through to the generic sentence — see the
     // header above. This branch only speaks when there is a credential whose
@@ -569,8 +577,9 @@ function describeFailure(status: number, body: string, api: ApiConfig): ApiError
     // a named cause — most commonly a stale or wrong key id on the
     // rotation/orphan-recovery arc (`repository.api_keys.find_by` raising into
     // it with "No API key with that id belongs to this repository.") — so it
-    // is surfaced verbatim FIRST, exactly as the 401 branch does
-    // for `reason: "revoked"`. Every body that is not that shape still answers
+    // is surfaced verbatim FIRST, exactly as the 401 branch does for a body
+    // whose `reason` names its cause. Every body that is not that shape still
+    // answers
     // the canned endpoint hint below, because for a 404 whose body is a
     // proxy's HTML (or nothing at all) endpoint misconfiguration remains the
     // likeliest cause and the hint is the right diagnosis for it.
@@ -650,18 +659,40 @@ function refusalMessage(body: string, status: number): string | undefined {
 }
 
 /**
- * The one 401 whose cause SpecGuard names itself, or nothing.
+ * The closed set of `reason` values `render_unauthorized` pairs with a
+ * sentence, and the ONE input the 401 branch below keys on. Enumerated here
+ * rather than tested against ad-hoc literals so the set and its prose live
+ * together: a cause the deployment starts naming joins the list and is
+ * surfaced by the same branch with no new code; anything outside it — today
+ * the empty-declaration fail-closed body, which carries no `reason` at all —
+ * keeps reading as an unknown key, exactly the fence the credential-seam spec
+ * pins producer-side.
+ */
+const REASONED_UNAUTHORIZED_REASONS: ReadonlySet<string> = new Set([
+  "revoked",
+  "missing",
+  "not_a_specguard_key",
+  "wrong_kind",
+  "unrecognized",
+]);
+
+/**
+ * The 401 whose cause SpecGuard names itself, or nothing.
  *
- * `Api::BaseController` forks a single arm off the generic 401: a Bearer token
- * whose digest resolves a REVOKED key renders
- * `{error: "unauthorized", reason: "revoked", message: …}`. The backend
- * licenses that disclosure because only someone presenting the exact token can
- * reach the branch — the lookup runs on the digest they carried — and the
- * message names the remedy: mint a replacement and update whatever presents
- * this one. That is the OPPOSITE move from what the canned sentence in
- * `describeFailure` prescribes (re-check which variable holds which kind of
- * key), which is why flattening this arm back into that sentence sends a
- * revoked-key operator to configuration when the actual fix is rotation.
+ * `Api::BaseController#render_unauthorized` renders `{error: "unauthorized",
+ * reason:, message:}` on every ROUTED cause (SPGD-2154), with `reason` drawn
+ * from one closed set: a missing Bearer header (`missing`), a token that
+ * matches none of the three minted prefixes (`not_a_specguard_key`), a known
+ * prefix the endpoint does not accept (`wrong_kind`), a prefix hit whose
+ * digest misses — a token that was never a key here, or a live key refused for
+ * account state (`unrecognized`) — and the one arm the digest probe licenses,
+ * a digest that resolves a REVOKED key (`revoked`). Each sentence names the
+ * cause and the remedy — the revoked one forks to mint-a-replacement, the
+ * wrong-kind one lists the kinds the endpoint accepts — which is the OPPOSITE
+ * move from what the canned sentence in `describeFailure` prescribes (re-check
+ * which variable holds which kind of key), which is why flattening any of
+ * these arms back into that sentence sends an operator whose 401 names its own
+ * fix to configuration instead.
  *
  * SURFACING IT IS THE OPPOSITE OF RESHAPING IT, the same doctrine
  * `refusalMessage` states one branch over: the platform's message is a
@@ -670,16 +701,18 @@ function refusalMessage(body: string, status: number): string | undefined {
  * 401 status still rides the `ApiError`, so nothing downstream loses it.
  *
  * The discriminator is the `reason` FIELD, never the presence of a `message`:
- * the generic 401 body carries a message too and carries NO `reason`, and the
+ * the generic 401 body — the fail-closed arm, and every 401 an older
+ * deployment renders — carries a message too and carries NO `reason`, and the
  * backend pins that an unknown token must keep reading as an unknown token —
- * the canned sentence stays the contract for everything that is not this
- * disclosure. Returns `undefined` rather than a fallback for the same reason
- * `refusalMessage` does, so the decision about what to say stays in one place:
- * a body that does not parse, is not an object, carries any other `reason`, or
- * whose `message` is absent, blank or not a string falls back to the canned
- * sentence rather than to a thrown parse error or an invented reading.
+ * the canned sentence stays the contract for everything that is not one of
+ * these disclosures. Returns `undefined` rather than a fallback for the same
+ * reason `refusalMessage` does, so the decision about what to say stays in one
+ * place: a body that does not parse, is not an object, carries a `reason`
+ * outside the set, or whose `message` is absent, blank or not a string falls
+ * back to the canned sentence rather than to a thrown parse error or an
+ * invented reading.
  */
-function revokedCredentialMessage(body: string): string | undefined {
+function platformUnauthorizedMessage(body: string): string | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body) as unknown;
@@ -690,7 +723,8 @@ function revokedCredentialMessage(body: string): string | undefined {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
 
   const record = parsed as Record<string, unknown>;
-  if (record["reason"] !== "revoked") return undefined;
+  const reason = record["reason"];
+  if (typeof reason !== "string" || !REASONED_UNAUTHORIZED_REASONS.has(reason)) return undefined;
 
   const message = record["message"];
   if (typeof message !== "string" || message.trim() === "") return undefined;
@@ -716,13 +750,14 @@ function revokedCredentialMessage(body: string): string | undefined {
  * reader toward the wrong remedy, the same defect class the 401 branch's
  * wrong-kind sentence was.
  *
- * SURFACING IT IS THE OPPOSITE OF RESHAPING IT, the revoked-credential
+ * SURFACING IT IS THE OPPOSITE OF RESHAPING IT, the platform-sentence
  * doctrine verbatim: the platform's sentence is handed through with no
  * prefix and no framing, because it is already complete. The 404 status still
  * rides the `ApiError`.
  *
  * The discriminator is the `error` FIELD, never the presence of a `message` —
- * the same field-keyed doctrine the 401 arm applies to `reason: "revoked"`:
+ * the same field-keyed doctrine the 401 arm applies to a body whose `reason`
+ * names one of its causes:
  * a 404 from anything that is not this contract (a proxy's HTML, an empty
  * body, JSON with some other `error`) still names no cause at all, so the
  * canned endpoint-hint sentence stays the contract for everything that is not
