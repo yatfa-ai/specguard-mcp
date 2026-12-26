@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { loadConfig } from "../../src/config.js";
+import { loadConfig, requireAgentApiConfig, requireUserApiConfig } from "../../src/config.js";
 import { ApiError, SpecGuardMcpError } from "../../src/errors.js";
 import { SERVER_VERSION } from "../../src/server.js";
 import {
@@ -953,6 +953,216 @@ describe("a 404 that carries SpecGuard's own not-found body", () => {
 
     assert.doesNotMatch(error.message, /No repository with that id/);
   });
+});
+
+/**
+ * THE 401 BRANCH, GENERALISED — every routed cause, not only the revoked one.
+ *
+ * SPGD-2154 taught `Api::BaseController#render_unauthorized` to pair a
+ * `reason` with its own sentence on every miss door it can route: a header
+ * that never arrived (`missing`), a token matching none of the three minted
+ * prefixes (`not_a_specguard_key`), a known prefix the endpoint does not
+ * accept (`wrong_kind`), a prefix hit whose digest misses — an unknown token
+ * or an archived-owner refusal, deliberately indistinguishable
+ * (`unrecognized`) — and the digest-probe arm the block above already pins
+ * (`revoked`). Each sentence names the cause and ends with the next step, so
+ * handing it through verbatim replaces the canned sentence's guess ("must be
+ * an … key", naming whichever variable this side bound) with the deployment's
+ * own diagnosis.
+ *
+ * The hand-through table runs ALL FIVE reasons against ALL THREE credential
+ * slots, not only `sgk_`, because the arm is keyed on the BODY the platform
+ * served and never on what this side bound: the same body must surface the
+ * same sentence whichever variable the tool read, and no sentence may inherit
+ * the canned fallback's claims. The one variable the platform's own sentences
+ * legitimately name is `SPECGUARD_ENDPOINT` (the `unrecognized` sentence
+ * points at the deployment that issued the key) — that is the ENDPOINT
+ * variable, and asserting its absence here would forbid a sentence the
+ * deployment really renders, so the fallback claims pinned absent are the
+ * three KEY variables and the "must be an" lecture.
+ *
+ * The fallback table then pins every shape that is NOT this contract — no
+ * `reason` (the generic body, and every 401 an older deployment renders), a
+ * `reason` outside the set, a blank or non-string `message`, a body that does
+ * not parse — back to the canned sentence, extending the revoked-only
+ * fallbacks above to the four new reasons. The discriminator is the `reason`
+ * FIELD: the generic body carries a message too, and a branch keyed on
+ * message presence would read an unknown key as a named cause.
+ */
+describe("a 401 that names its cause — every routed reason hands the platform's sentence through", () => {
+  const sgkConfig = requireApiConfig(
+    loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com", SPECGUARD_API_KEY: "sgk_test" }),
+  );
+  const sguConfig = requireUserApiConfig(
+    loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com", SPECGUARD_USER_API_KEY: "sgu_test" }),
+  );
+  const sgaConfig = requireAgentApiConfig(
+    loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com", SPECGUARD_AGENT_API_KEY: "sga_test" }),
+  );
+
+  /** Verbatim from `Api::BaseController` on the SPGD-2154 branch. */
+  const REASONED_SENTENCES = [
+    [
+      "revoked",
+      "This API key has been revoked. Mint a replacement key and update whatever presents this one.",
+    ],
+    [
+      "missing",
+      "No Bearer token was sent. Send the header as Authorization: Bearer <key>; " +
+        "SpecGuard keys start with sgk_, sgu_ or sga_.",
+    ],
+    [
+      "not_a_specguard_key",
+      "That token is not a SpecGuard key — SpecGuard keys start with sgk_ (repository), " +
+        "sgu_ (personal) or sga_ (agent). Check that the whole key value was copied.",
+    ],
+    [
+      "wrong_kind",
+      "That token is a personal key (sgu_), and this endpoint answers to a repository key (sgk_). " +
+        "Send one of those kinds — if the key works on an endpoint that accepts its kind, " +
+        "it is not the problem here.",
+    ],
+    [
+      "unrecognized",
+      "This deployment does not recognise that key. Check that SPECGUARD_ENDPOINT points at " +
+        "the deployment that issued it, and that the whole key value was copied.",
+    ],
+  ] as const;
+
+  const CREDENTIAL_SLOTS = [
+    ["an sgk_ credential", sgkConfig],
+    ["an sgu_ credential", sguConfig],
+    ["an sga_ credential", sgaConfig],
+  ] as const;
+
+  /** The fragment of each sentence a failure should name, so a broken hand-through is legible. */
+  const REASON_FRAGMENT = {
+    revoked: "Mint a replacement key",
+    missing: "No Bearer token was sent",
+    not_a_specguard_key: "not a SpecGuard key",
+    wrong_kind: "answers to a repository key",
+    unrecognized: "does not recognise that key",
+  } as const;
+
+  function unauthorized(body: string) {
+    return stubFetch({ status: 401, body }).fetch;
+  }
+
+  for (const [reason, sentence] of REASONED_SENTENCES) {
+    for (const [slot, config] of CREDENTIAL_SLOTS) {
+      it(`hands the ${reason} sentence through verbatim on ${slot}`, async () => {
+        const error = await rejects(
+          getJson(
+            config,
+            "/api/v1/repository",
+            {},
+            unauthorized(JSON.stringify({ error: "unauthorized", reason, message: sentence })),
+          ),
+          new RegExp(REASON_FRAGMENT[reason]),
+        );
+
+        // EXACTLY the platform's sentence — no prefix, no framing, no trim.
+        // The message IS the diagnosis, and reshaping it is how "send one of
+        // those kinds" decays back into a configuration lecture.
+        assert.equal(error.message, sentence);
+        assert.equal((error as ApiError).status, 401);
+
+        // None of the canned fallback's claims: the platform named the cause,
+        // so the bridge's guess about which variable holds which kind of key
+        // must not ride along under it.
+        assert.doesNotMatch(error.message, /must be an/);
+        assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
+        assert.doesNotMatch(error.message, /SPECGUARD_USER_API_KEY/);
+        assert.doesNotMatch(error.message, /SPECGUARD_AGENT_API_KEY/);
+      });
+    }
+  }
+
+  it("reaches the write path through the same shared branch, because the contract is the API's", async () => {
+    // The 401 branch sits in `describeFailure`, so it serves every verb — the
+    // table above reads; this one writes. One of the four new reasons through
+    // `postJson` is the POST half of that claim, on the same terms the
+    // revoked block above pins its own.
+    const [, sentence] = REASONED_SENTENCES.find(([reason]) => reason === "wrong_kind")!;
+
+    const error = await rejects(
+      postJson(
+        sgkConfig,
+        "/api/v1/repositories",
+        { github_full_name: "acme/app" },
+        unauthorized(JSON.stringify({ error: "unauthorized", reason: "wrong_kind", message: sentence })),
+      ),
+      new RegExp(REASON_FRAGMENT.wrong_kind),
+    );
+
+    assert.equal(error.message, sentence);
+    assert.equal((error as ApiError).status, 401);
+  });
+
+  it("stays keyed on the BODY on a credential-free ask, never on what this side bound", async () => {
+    // The platform-sentence arm was unconditional when it served only the
+    // revoked body — surfacing the platform's own sentence is never the wrong
+    // answer, whoever the ask was from — and generalising the arm to four
+    // more reasons must not quietly credential-gate it.
+    const credentialFree = requireEndpointApiConfig(loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com" }));
+    const [, sentence] = REASONED_SENTENCES.find(([reason]) => reason === "missing")!;
+
+    const error = await rejects(
+      getJson(
+        credentialFree,
+        "/version",
+        {},
+        unauthorized(JSON.stringify({ error: "unauthorized", reason: "missing", message: sentence })),
+      ),
+      new RegExp(REASON_FRAGMENT.missing),
+    );
+
+    assert.equal(error.message, sentence);
+  });
+
+  for (const [shape, body] of [
+    [
+      "a listed reason whose message is blank",
+      JSON.stringify({ error: "unauthorized", reason: "wrong_kind", message: "   " }),
+    ],
+    [
+      "a listed reason whose message is not a string",
+      JSON.stringify({ error: "unauthorized", reason: "unrecognized", message: 42 }),
+    ],
+    [
+      "a listed reason with no message at all",
+      JSON.stringify({ error: "unauthorized", reason: "missing" }),
+    ],
+    [
+      "a reason of another kind",
+      JSON.stringify({ error: "unauthorized", reason: "something_else", message: "come back later" }),
+    ],
+    [
+      "no reason at all — the generic body, and every 401 an older deployment renders",
+      JSON.stringify({ error: "unauthorized", message: "A valid Bearer API key is required." }),
+    ],
+    ["not JSON at all", "<html><body>Unauthorized</body></html>"],
+    ["a JSON array", '["unauthorized"]'],
+  ] as const) {
+    it(`degrades to the canned sentence for a 401 body that is ${shape}`, async () => {
+      // Everything that is not one of the five disclosures keeps the answer
+      // every existing 401 pin already locks: an unknown key keeps reading as
+      // an unknown key. The platform-fragment assertion is ABSENCE — the
+      // canned sentence for THIS slot itself names revoked keys — and the
+      // listed-reason shapes above prove a sentence-less or message-less
+      // reason body cannot smuggle the platform's diagnosis through.
+      const error = await rejects(
+        getJson(sgkConfig, "/api/v1/repository", {}, unauthorized(body)),
+        /SpecGuard rejected the API key \(401\)/,
+      );
+
+      assert.match(error.message, /must be an sgk_… key issued by https:\/\/sg\.example\.com/);
+      assert.doesNotMatch(error.message, /answers to a repository key/);
+      assert.doesNotMatch(error.message, /No Bearer token was sent/);
+      assert.doesNotMatch(error.message, /does not recognise that key/);
+      assert.equal((error as ApiError).status, 401);
+    });
+  }
 });
 
 /**

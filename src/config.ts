@@ -347,10 +347,15 @@ export type ApiKeyVariable =
  *
  * The two prose fields are sentence FRAGMENTS rather than whole messages on
  * purpose: the surrounding wording — "is not set in the MCP server's
- * environment", "SpecGuard rejected the API key (401)" — is the same for every
- * kind and is written once, at the site that knows the situation. Only the
- * parts that genuinely differ between an `sgk_` key, an `sgu_` key and an
- * `sga_` key live here.
+ * environment", and the prefix of this side's 401 FALLBACK sentence
+ * ("SpecGuard rejected the API key (401)…") — is the same for every kind and
+ * is written once, at the site that knows the situation. Only the parts that
+ * genuinely differ between an `sgk_` key, an `sgu_` key and an `sga_` key live
+ * here. The fallback is the only 401 sentence this file authors: since
+ * SPGD-2154 a body that names its own cause — every routed refusal, revoked
+ * keys included — is handed through verbatim by `describeFailure`, so these
+ * fragments describe the sentence a deployment speaks only when its 401 names
+ * no cause at all.
  */
 export interface Credential {
   /** The environment variable this kind of key is read from. */
