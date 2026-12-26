@@ -33,7 +33,7 @@ refuses to boot and takes the tools that needed no configuration down with it.
 | Variable | Needed by | Default | What it is |
 | --- | --- | --- | --- |
 | `SPECGUARD_ENDPOINT` | `get_repository_overview`, `get_intent_schema`, `get_server_version`, `list_repositories`, `add_repository`, `registrable_repositories` | — | your SpecGuard instance's root URL, **including the scheme** — e.g. `https://specguard.example.com`, or `http://localhost:3000`. A value with no scheme is refused by name (`SPECGUARD_ENDPOINT is not a usable URL: "sg.example.com"`) rather than surfacing later as an opaque failure. `SPECGUARD_URL` is accepted as an alias, and is the name every message uses when it is the one you set. A blank value counts as unset, so leaving `SPECGUARD_ENDPOINT` empty in a templated config falls through to `SPECGUARD_URL` instead of suppressing it. `get_server_version` and `get_intent_schema` need only this variable — they send no API key, because the routes they read are unauthenticated by design |
-| `SPECGUARD_API_KEY` | `get_repository_overview`, `near_duplicate_clusters`, `find_tests_near_behavior` (default calls) | — | an agent/CI API key (`sgk_…`) issued by that deployment — a **per-repository** key, which is the single repository those tools answer about by default |
+| `SPECGUARD_API_KEY` | `get_repository_overview`, `near_duplicate_clusters`, `find_tests_near_behavior` (default calls) | — | **one key of any kind can be given here** — it is classified by its prefix and filed into its kind's slot: `sgk_…` → the repository key's slot, `sgu_…` → the user slot, `sga_…` → the agent slot, whatever variable the key was set in; a key in its own canonical variable always wins, and a key filed under the wrong variable fills its kind's slot only when empty. The three default-call tools above answer about the single repository an `sgk_…` key names, so a key of *that* kind under this variable is what a repository-less call through them needs — held only an `sgu_…` or `sga_…` key, they are refused with the real cause and the `repository` remedy, never told to set a variable or mint a key |
 | `SPECGUARD_USER_API_KEY` | `list_repositories` (fallback), `add_repository`, `registrable_repositories`, `remove_repository` (fallback), `create_repository_api_key` (fallback), `revoke_repository_api_key` (fallback), `list_repository_api_keys` (fallback), `list_repository_agent_keys` (fallback), `revoke_repository_agent_key` (fallback), `list_repository_agent_keys_presented_revoked` (fallback), `list_repository_members` (fallback), `add_repository_member` (fallback), `update_repository_member_permissions` (fallback), `remove_repository_member` (fallback), `remove_repository_run` (fallback), `get_repository_overview` / `near_duplicate_clusters` / `find_tests_near_behavior` **with** `repository` (fallback), `rename_repository` | — | a **user** API key (`sgu_…`), minted from that deployment's account page. A different credential from the one above, not a second place to put the same value: SpecGuard decides which of them a request may use from the token's prefix, before it reads anything, and answers `401` for the other one. Set whichever your tools need — both, if you use both |
 | `SPECGUARD_AGENT_API_KEY` | `list_repositories` (preferred), `remove_repository` (preferred), `create_repository_api_key` (preferred), `revoke_repository_api_key` (preferred), `list_repository_api_keys` (preferred), `list_repository_agent_keys` (preferred), `revoke_repository_agent_key` (preferred), `list_repository_agent_keys_presented_revoked` (preferred), `list_repository_members` (preferred), `add_repository_member` (preferred), `update_repository_member_permissions` (preferred), `remove_repository_member` (preferred), `remove_repository_run` (preferred), `get_repository_overview` / `near_duplicate_clusters` / `find_tests_near_behavior` **with** `repository` (preferred) | — | an **agent** API key (`sga_…`), minted from that deployment's account page (Agent keys panel) with an explicit set of repositories and permissions. It speaks for nobody: its reach is exactly the set granted onto it, fixed at mint time, and every read is bounded by that set server-side. This is the credential to give an automated agent — one key, many repositories, none of a person's rights. When it and `SPECGUARD_USER_API_KEY` are both set, every tool that answers either key — `list_repositories`, `remove_repository`, the members tools, the key-lifecycle tools, `remove_repository_run`, and `get_repository_overview` / `near_duplicate_clusters` / `find_tests_near_behavior` **with** `repository` — uses **this** one, so discovery stays inside the set the other tools can reach |
 | `SPECGUARD_LINT_COMMAND` | `lint_intent_annotations` | `specguard-lint` | the command that runs the linter — the one switch between the Ruby and the JS/TS client. Most Ruby projects need `bundle exec specguard-lint`; a JS/TS project sets `npx -p @yatfa/specguard specguard lint` (and needs the validator backend: a `validate-intent` binary whose path `SPECGUARD_VALIDATE_INTENT` names — today the only way to supply it) |
@@ -187,9 +187,19 @@ by design, so a credential holding only that could never ask about a second one.
 every refusal on the plural path: a repository outside the presented credential's grant answers
 404, indistinguishable from one that does not exist, person and agent alike. SpecGuard refuses each
 credential kind in the other's place before it reads anything, so the pairing is not mixable: the
-default call wants the `sgk_` key, the `repository` call wants a member key — and a call made with
-the wrong kind, or with neither member key set, is refused *here*, naming the variable(s) to set,
-before any request is made.
+default call wants the `sgk_` key, the `repository` call wants a member key — and a call that
+cannot be paired (the default call with no `sgk_` key in the repository slot, the `repository`
+call with neither member key set) is refused *here*, before any request is made.
+
+One key of **any** kind can sit under `SPECGUARD_API_KEY`: it is classified by its prefix
+(`sgk_…` → repository slot, `sgu_…` → user slot, `sga_…` → agent slot) whatever variable it was
+set in, so a valid key works under whichever of the three names its operator filed it in. The
+default call's need is unchanged by that filing — it still wants an `sgk_…` key in the repository
+slot — and the refusal for a held-but-wrong key says so truthfully: only an `sga_…` or `sgu_…`
+key held and no `repository` passed comes back as the real cause (which kind of key is configured)
+and the real next step (pass `repository`, a numeric id from `list_repositories`), never as a
+variable to set or a key to mint. With no key of any kind the sentence is the old one — an
+operator with nothing configured still needs to be told to mint a key.
 
 | argument | |
 | --- | --- |
@@ -1047,7 +1057,11 @@ Read the response with its own rules in mind:
 
 Without `repository`, same credential and endpoint as `get_repository_overview`'s default
 (`sgk_…` repository key on `GET /api/v1/repository`); the response is that body with the
-asked-for block opened (`near_duplicates` by default), passed through unmodified. With `repository`, the plural endpoint
+asked-for block opened (`near_duplicates` by default), passed through unmodified. One key of any
+kind can sit under `SPECGUARD_API_KEY` — it is classified by its prefix — but the repository-less
+census still needs an `sgk_…` key in the repository slot: held only an `sgu_…` or `sga_…` key, the
+census is refused with the real cause and the `repository` remedy, never told to set a variable or
+mint a key. With `repository`, the plural endpoint
 answers either member credential, exactly as on `get_repository_overview` — and carries that
 path's one deliberate omission: `api_key` is **absent** from the plural body rather than nulled,
 because the block describes the credential that made the request and no member credential is a
@@ -1099,7 +1113,11 @@ tool of its own so that a `get_repository_overview` call never pays an embed by 
 
 Same endpoints and credentials as `get_repository_overview`: without `repository`, an `sgk_…`
 repository key on `GET /api/v1/repository`; with `repository`, either member credential on the
-plural endpoint — the agent key preferred, the user key when no agent key is set. A repository
+plural endpoint — the agent key preferred, the user key when no agent key is set. One key of any
+kind can sit under `SPECGUARD_API_KEY` — it is classified by its prefix — but the repository-less
+ask still needs an `sgk_…` key in the repository slot: held only an `sgu_…` or `sga_…` key, the
+ask is refused with the real cause and the `repository` remedy, never told to set a variable or
+mint a key. A repository
 outside the presented credential's grant answers 404 at the server. The response is that body with
 the `near` block opened, passed through unmodified; on the plural path `api_key` is **absent** from
 the body rather than nulled (the surface's shape, never a dropped block).

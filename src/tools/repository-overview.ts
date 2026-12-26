@@ -898,7 +898,12 @@ const getRepositoryOverview: ToolDefinition = {
     "duplicated coverage before refactoring, to see annotation coverage, or to check that what " +
     "SpecGuard holds is still being delivered before trusting any of it. " +
     "Needs SPECGUARD_ENDPOINT and SPECGUARD_API_KEY — an sgk_… repository key, which IS the " +
-    "repository the default call answers about. Pass `repository` and the credential changes " +
+    "repository the default call answers about. One key of ANY kind can sit under " +
+    "SPECGUARD_API_KEY — it is classified by its prefix (sgk_ → repository, sgu_ → user, " +
+    "sga_ → agent) and filed into its kind's slot — but a repository-less call still needs an " +
+    "sgk_… repository key there (or a `repository`): held only an agent or user key, the " +
+    "default call is refused with the real cause and the `repository` remedy, never told to " +
+    "set a variable or mint a key. Pass `repository` and the credential changes " +
     "with the endpoint: the call goes to GET /api/v1/repositories/:id — the plural surface, " +
     "the same overview body with every parameter above honoured identically, MINUS the " +
     "`api_key` block, which is ABSENT there rather than nulled (it describes the credential " +
@@ -952,7 +957,10 @@ const getRepositoryOverview: ToolDefinition = {
           "is the plural surface's shape, never a dropped key. " +
           "Omit it — or pass a blank — and the call is byte-for-byte the singular one: " +
           "SPECGUARD_API_KEY on GET /api/v1/repository, exactly as before this argument " +
-          "existed, so an operator who sets neither member key is unaffected.",
+          "existed, so an operator who sets neither member key is unaffected. One key of ANY " +
+          "kind can sit under SPECGUARD_API_KEY (classified by its prefix); a singular call " +
+          "needs an sgk_… key there, and with only an agent or user key held it is refused " +
+          "with the `repository` remedy instead of a missing-variable sentence.",
       },
       branch: {
         type: "string",

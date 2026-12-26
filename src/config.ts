@@ -42,13 +42,19 @@ import { ConfigError } from "./errors.js";
  * length so neither can be a prefix of another — the mutual refusal is designed,
  * not incidental).
  *
- * One variable therefore cannot serve two kinds, let alone three: whichever
- * kind it holds, the tools needing another kind 401. So there are three, read
- * independently, and none is required — an operator who only ever calls the
- * repository tool sets only `SPECGUARD_API_KEY`, exactly as before any of this
- * existed. Prefix-dispatching over a single variable was the alternative and it
- * cannot work: an operator wanting several kinds of tool needs several keys
- * present at once.
+ * Three variables, because three kinds of key coexist. Each value is CLASSIFIED
+ * BY ITS PREFIX when it is read: an `sgk_` value is filed into the repository
+ * slot, an `sgu_` value into the user slot, an `sga_` value into the agent
+ * slot, whatever variable it was set in; a value no prefix names stays in the
+ * slot of the variable it was set in. Two rules govern the filing, and
+ * together they keep every existing setup byte-identical: a key in its own
+ * canonical variable always wins its slot, and a key set under the wrong
+ * variable fills its kind's slot only when that slot is otherwise empty. The
+ * practical property is the one the variables were split for — an operator
+ * wanting several kinds of key present at once still gets all of them, each in
+ * its own slot — while the single-key operator who put a valid key under any
+ * of the three names now works everywhere that key's kind is served, instead
+ * of being told to move it.
  *
  * Which variable a tool reads is then carried onto `ApiConfig` alongside the
  * value — see `Credential` — for the same reason `endpointVariable` is: a
@@ -68,10 +74,18 @@ export interface Config {
    * speak the one that was used.
    */
   readonly endpointVariable: EndpointVariable | undefined;
-  /** An `sgk_…` repository API key, from `SPECGUARD_API_KEY`. `undefined` when unset. */
+  /**
+   * An `sgk_…` repository key — from `SPECGUARD_API_KEY`, or from whichever
+   * other key variable an `sgk_` value was set under. `undefined` when no
+   * `sgk_` value is held. See the note at the top of this file: the value is
+   * classified by its prefix at read time, so this slot holds a repository key
+   * however it arrived.
+   */
   readonly apiKey: string | undefined;
   /**
-   * An `sgu_…` user API key, from `SPECGUARD_USER_API_KEY`. `undefined` when unset.
+   * An `sgu_…` user API key — from `SPECGUARD_USER_API_KEY`, or from whichever
+   * other key variable an `sgu_` value was set under. `undefined` when no
+   * `sgu_` value is held.
    *
    * A SECOND slot rather than a second meaning for the first one — see the note
    * at the top of this file. It is minted from the account page
@@ -81,7 +95,9 @@ export interface Config {
    */
   readonly userApiKey: string | undefined;
   /**
-   * An `sga_…` agent API key, from `SPECGUARD_AGENT_API_KEY`. `undefined` when unset.
+   * An `sga_…` agent API key — from `SPECGUARD_AGENT_API_KEY`, or from
+   * whichever other key variable an `sga_` value was set under. `undefined`
+   * when no `sga_` value is held.
    *
    * A THIRD slot, and the same argument as the second one — see the note at the
    * top of this file. It is minted from the account page's Agent keys panel
@@ -134,12 +150,106 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     endpoint: endpointVariable === undefined ? undefined : normaliseEndpoint(env[endpointVariable]),
     endpointVariable,
-    apiKey: presence(env["SPECGUARD_API_KEY"]),
-    userApiKey: presence(env["SPECGUARD_USER_API_KEY"]),
-    agentApiKey: presence(env["SPECGUARD_AGENT_API_KEY"]),
+    ...readKeySlots(env),
     lintCommand: lintCommand.length > 0 ? lintCommand : DEFAULT_LINT_COMMAND,
     requestTimeoutMs: positiveInteger(env["SPECGUARD_TIMEOUT_MS"]) ?? DEFAULT_REQUEST_TIMEOUT_MS,
   };
+}
+
+type KeySlot = "apiKey" | "userApiKey" | "agentApiKey";
+
+/**
+ * The three key variables in canonical order, each with the slot it is the
+ * HOME of — the slot a correctly-placed key always fills, and the tie-break
+ * order for two misplaced keys of the same kind.
+ */
+const KEY_SLOTS: readonly { readonly variable: ApiKeyVariable; readonly slot: KeySlot }[] = [
+  { variable: "SPECGUARD_API_KEY", slot: "apiKey" },
+  { variable: "SPECGUARD_USER_API_KEY", slot: "userApiKey" },
+  { variable: "SPECGUARD_AGENT_API_KEY", slot: "agentApiKey" },
+];
+
+/**
+ * The slot a key KIND belongs in — the prefix deciding, exactly as the
+ * deployment does before it reads any table.
+ *
+ * One map rather than a per-`Credential` lookup keeps this the single place
+ * the classification lives: a fourth key kind minted later adds one entry
+ * here, and the filing below needs no edit.
+ */
+const PREFIX_SLOTS: Readonly<Record<string, KeySlot>> = {
+  sgk_: "apiKey",
+  sgu_: "userApiKey",
+  sga_: "agentApiKey",
+};
+
+/**
+ * Which slot a VALUE belongs in, said from its prefix — `undefined` when no
+ * prefix names it, which is the filing's signal to leave the value where its
+ * variable put it.
+ *
+ * `startsWith` over the same prefixes the deployment checks, in the same
+ * spirit as the note on `requireCredentialledApiConfig`: this is not an
+ * ENFORCEMENT of the prefix rule — the deployment stays the authority on
+ * whether a token is acceptable — it is ROUTING, so a valid key works under
+ * whichever variable its operator filed it in. The three prefixes are
+ * deliberately the same length and mutually exclusive (see the note at the top
+ * of this file), so the first match is the only match.
+ */
+function slotForValue(value: string): KeySlot | undefined {
+  for (const [prefix, slot] of Object.entries(PREFIX_SLOTS)) {
+    if (value.startsWith(prefix)) return slot;
+  }
+  return undefined;
+}
+
+/**
+ * The three key slots, read from whichever variables their values were found
+ * in — the classification the file header describes, in two passes.
+ *
+ * PASS ONE files every key that needs no discretion: a value whose prefix
+ * names its own variable's slot, plus a value no prefix names (which stays in
+ * the slot of the variable it was set in, per the header's rule). A key in its
+ * own canonical variable always wins here, so an existing three-variable setup
+ * — and every single-variable setup — files exactly as it did before this
+ * classification existed, byte for byte.
+ *
+ * PASS TWO files only what pass one deferred: a key whose prefix names a
+ * DIFFERENT slot fills that slot only when it is still empty after pass one.
+ * This is a fill-empty-slot fallback, not a takeover — the misplaced key never
+ * displaces a canonical one, which is why `{SPECGUARD_API_KEY: "sga_misplaced",
+ * SPECGUARD_AGENT_API_KEY: "sga_own"}` yields `agentApiKey === "sga_own"` and
+ * an empty repository slot. Two misplaced keys of the same kind break the tie
+ * in canonical variable order (`SPECGUARD_API_KEY`, then the user variable,
+ * then the agent variable), so the result is deterministic.
+ */
+function readKeySlots(env: NodeJS.ProcessEnv): {
+  apiKey: string | undefined;
+  userApiKey: string | undefined;
+  agentApiKey: string | undefined;
+} {
+  const slots: Record<KeySlot, string | undefined> = {
+    apiKey: undefined,
+    userApiKey: undefined,
+    agentApiKey: undefined,
+  };
+
+  for (const { variable, slot } of KEY_SLOTS) {
+    const value = presence(env[variable]);
+    if (value !== undefined && (slotForValue(value) ?? slot) === slot) {
+      slots[slot] = value;
+    }
+  }
+
+  for (const { variable, slot } of KEY_SLOTS) {
+    const value = presence(env[variable]);
+    const kind = value === undefined ? undefined : slotForValue(value);
+    if (kind !== undefined && kind !== slot && slots[kind] === undefined) {
+      slots[kind] = value;
+    }
+  }
+
+  return { apiKey: slots.apiKey, userApiKey: slots.userApiKey, agentApiKey: slots.agentApiKey };
 }
 
 /**
@@ -320,8 +430,13 @@ export const AGENT_CREDENTIAL: Credential = {
 /**
  * The name to speak when no variable was set at all — the message is telling
  * someone to set one, and this is the spelling the rest of the toolchain reads.
+ *
+ * Exported because the one message that names NO key variable (the
+ * repository-less, member-key-only refusal in `support/specguard-api.ts`)
+ * still needs this fallback when the endpoint is missing alongside: naming a
+ * variable the operator must genuinely set there is the clause's whole job.
  */
-const DEFAULT_ENDPOINT_VARIABLE: EndpointVariable = "SPECGUARD_ENDPOINT";
+export const DEFAULT_ENDPOINT_VARIABLE: EndpointVariable = "SPECGUARD_ENDPOINT";
 
 /**
  * What a tool needing the `sgk_` REPOSITORY key requires — the endpoint and

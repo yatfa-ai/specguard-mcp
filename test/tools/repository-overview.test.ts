@@ -427,18 +427,66 @@ describe("get_repository_overview — the request it makes", () => {
     assert.equal(http.requests.length, 0, "no request should be made without the credential");
   });
 
-  it("refuses the default call by name when ONLY the agent key is set", async () => {
-    // The mirror image, and the half that keeps this a pair of credentials
-    // rather than a widening of one: omitting `repository` still means the
-    // singular, `sgk_`-keyed endpoint, so an agent-only operator is told
-    // exactly which variable the default call wants.
+  it("refuses the default call with the member-key sentence when ONLY the agent key is set", async () => {
+    // The mirror image, updated for prefix classification: omitting
+    // `repository` still means the singular, `sgk_`-keyed endpoint, so the
+    // ask cannot go out — but an agent key held while the `sgk_` slot is
+    // empty is a HELD key, not a missing one. The refusal therefore names the
+    // key actually held and the `repository` remedy, and neither the `sgk_`
+    // variable nor a key to mint — this agent-key-only operator (however the
+    // key arrived: under its own variable, or filed under
+    // `SPECGUARD_API_KEY` by prefix classification) has a working setup for
+    // every plural-path tool and needs `repository`, not a new key.
     const http = stubFetch({ body: BODY });
 
-    await rejects(
+    const error = await rejects(
       getRepositoryOverview.run({}, toolContext({ env: AGENT_ENV, fetch: http.fetch })),
-      /SPECGUARD_API_KEY is not set/,
+      /sga_… agent key/,
     );
 
+    assert.match(error.message, /Pass `repository` \(a numeric id from `list_repositories`\)/);
+    assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
+    assert.doesNotMatch(error.message, /sgk_/);
+    assert.equal(http.requests.length, 0, "no request should be made without the credential");
+  });
+
+  it("answers the `repository` ask when only SPECGUARD_API_KEY holds an sga_ key — prefix classification files it", async () => {
+    // The ticket's acceptance shape: one key of ANY kind under
+    // `SPECGUARD_API_KEY`. `loadConfig` files an `sga_` value into the agent
+    // slot regardless of the variable it was set in, so this environment —
+    // no `SPECGUARD_AGENT_API_KEY` anywhere — is an agent-key environment,
+    // and the `repository` ask rides the plural path under it exactly as if
+    // the key had been filed canonically.
+    const http = stubFetch({ body: PLURAL_BODY });
+
+    await getRepositoryOverview.run(
+      { repository: "42" },
+      toolContext({ env: { SPECGUARD_ENDPOINT: "https://sg.example.com", SPECGUARD_API_KEY: "sga_test" }, fetch: http.fetch }),
+    );
+
+    assert.equal(http.requests[0]?.url, "https://sg.example.com/api/v1/repositories/42");
+    assert.equal(http.requests[0]?.headers["authorization"], "Bearer sga_test");
+  });
+
+  it("returns the member-key sentence, and nothing about minting a key, when SPECGUARD_API_KEY holds an sga_ key and no repository is named", async () => {
+    // The ticket's acceptance shape, verbatim: one key of any kind under
+    // `SPECGUARD_API_KEY` is classified by its prefix, so this environment
+    // HOLDS an agent key — the refusal names it and the `repository` remedy,
+    // makes no HTTP request, and mentions neither `SPECGUARD_API_KEY` nor any
+    // request to mint an `sgk_` key, because neither is the fix.
+    const http = stubFetch({ body: BODY });
+
+    const error = await rejects(
+      getRepositoryOverview.run(
+        {},
+        toolContext({ env: { SPECGUARD_ENDPOINT: "https://sg.example.com", SPECGUARD_API_KEY: "sga_test" }, fetch: http.fetch }),
+      ),
+      /sga_… agent key/,
+    );
+
+    assert.match(error.message, /Pass `repository` \(a numeric id from `list_repositories`\)/);
+    assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
+    assert.doesNotMatch(error.message, /sgk_/);
     assert.equal(http.requests.length, 0, "no request should be made without the credential");
   });
 

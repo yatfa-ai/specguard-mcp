@@ -115,6 +115,122 @@ describe("loadConfig", () => {
     assert.equal(userOnly.userApiKey, "sgu_abc");
   });
 
+  /**
+   * Prefix classification, at the filing grain: each value is filed into its
+   * KIND's slot whatever variable it was set under, because the deployment
+   * reads the token's prefix before any table — so a valid key works under
+   * whichever of the three names its operator filed it in, instead of the
+   * tool needing it reporting the variable as unset.
+   */
+  it("files an sga_ value under SPECGUARD_API_KEY into the agent slot", () => {
+    const config = loadConfig({ SPECGUARD_API_KEY: "sga_x" });
+
+    assert.equal(config.agentApiKey, "sga_x");
+    assert.equal(config.apiKey, undefined);
+    assert.equal(config.userApiKey, undefined);
+  });
+
+  it("files an sgu_ value under SPECGUARD_API_KEY into the user slot", () => {
+    const config = loadConfig({ SPECGUARD_API_KEY: "sgu_x" });
+
+    assert.equal(config.userApiKey, "sgu_x");
+    assert.equal(config.apiKey, undefined);
+  });
+
+  it("files an sgk_ value under SPECGUARD_USER_API_KEY into the repository slot", () => {
+    const config = loadConfig({ SPECGUARD_USER_API_KEY: "sgk_x" });
+
+    assert.equal(config.apiKey, "sgk_x");
+    assert.equal(config.userApiKey, undefined);
+    assert.equal(config.agentApiKey, undefined);
+  });
+
+  /**
+   * The canonical-wins half of the filing rule: the misplaced key never
+   * displaces the one in its own variable, and — because it lost the only
+   * slot its kind has — it is filed nowhere at all.
+   */
+  it("keeps the canonical key when a misplaced key of the same kind sits in another variable", () => {
+    const config = loadConfig({
+      SPECGUARD_API_KEY: "sga_misplaced",
+      SPECGUARD_AGENT_API_KEY: "sga_own",
+    });
+
+    assert.equal(config.agentApiKey, "sga_own");
+    assert.equal(config.apiKey, undefined);
+    assert.equal(config.userApiKey, undefined);
+  });
+
+  it("keeps every canonical slot intact when a stray key sits in a wrong variable beside them", () => {
+    // An existing, correctly-filed setup plus one stray: the two canonical
+    // keys keep their slots byte-identically, and the stray fills no slot
+    // because the kind's slot is already taken by the canonical key — a
+    // working setup never changes shape because someone parked a spare value
+    // in a wrong variable.
+    const config = loadConfig({
+      SPECGUARD_API_KEY: "sgk_abc",
+      SPECGUARD_AGENT_API_KEY: "sga_abc",
+      SPECGUARD_USER_API_KEY: "sgk_stray",
+    });
+
+    assert.equal(config.apiKey, "sgk_abc");
+    assert.equal(config.userApiKey, undefined);
+    assert.equal(config.agentApiKey, "sga_abc");
+  });
+
+  /**
+   * The unclassified value: no prefix names it, so the filing has no kind to
+   * route it by and leaves it in the slot of the variable it was set in —
+   * the deployment stays the authority on whether the token is acceptable,
+   * and a diagnostic about a 401 keeps pointing at the variable it was read
+   * from.
+   */
+  it("leaves a value no prefix names in its own variable's slot", () => {
+    const stray = loadConfig({ SPECGUARD_API_KEY: "banana" });
+    assert.equal(stray.apiKey, "banana");
+    assert.equal(stray.userApiKey, undefined);
+    assert.equal(stray.agentApiKey, undefined);
+
+    const strayAgent = loadConfig({ SPECGUARD_AGENT_API_KEY: "banana" });
+    assert.equal(strayAgent.agentApiKey, "banana");
+    assert.equal(strayAgent.apiKey, undefined);
+
+    const strayUser = loadConfig({ SPECGUARD_USER_API_KEY: "banana" });
+    assert.equal(strayUser.userApiKey, "banana");
+  });
+
+  /**
+   * Both passes at once: the unprefixed value stays in its own slot (pass
+   * one), and the misplaced prefixed key fills its kind's empty slot beside
+   * it (pass two) — so an operator with a real repository key and a
+   * half-remembered variable name loses nothing.
+   */
+  it("files a misplaced key into an empty kind slot even when another variable holds an unclassifiable value", () => {
+    const config = loadConfig({
+      SPECGUARD_API_KEY: "banana",
+      SPECGUARD_USER_API_KEY: "sgk_x",
+    });
+
+    assert.equal(config.apiKey, "banana");
+    assert.equal(config.userApiKey, undefined);
+  });
+
+  /**
+   * Determinism of the fill-empty-slot fallback: two misplaced keys of the
+   * same kind break the tie in canonical variable order, so the same
+   * environment always files the same way.
+   */
+  it("breaks a same-kind tie between two misplaced keys in canonical variable order", () => {
+    const config = loadConfig({
+      SPECGUARD_USER_API_KEY: "sgk_from_user",
+      SPECGUARD_AGENT_API_KEY: "sgk_from_agent",
+    });
+
+    assert.equal(config.apiKey, "sgk_from_user");
+    assert.equal(config.userApiKey, undefined);
+    assert.equal(config.agentApiKey, undefined);
+  });
+
   it("reads SPECGUARD_ENDPOINT, the name the shipped gem already uses", () => {
     assert.equal(loadConfig({ SPECGUARD_ENDPOINT: "https://sg.example.com" }).endpoint, "https://sg.example.com");
   });
