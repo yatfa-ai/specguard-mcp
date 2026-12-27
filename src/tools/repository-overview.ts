@@ -1,4 +1,4 @@
-import { getJsonObject, repositoryTarget } from "../support/specguard-api.js";
+import { getJsonObject, resolveRepositoryTarget } from "../support/specguard-api.js";
 import { optionalBoolean, optionalString } from "./args.js";
 import type { ToolDefinition, ToolResult } from "./types.js";
 
@@ -575,7 +575,7 @@ const getRepositoryOverview: ToolDefinition = {
     "the recent run history for growth over time, and the branches that have runs. " +
     "Everything above is answered about ONE repository, and WHICH one has two spellings: by " +
     "default it is the repository the configured sgk_… repository key resolves to, and passing " +
-    "`repository` (a numeric id from `list_repositories`) instead asks about that named " +
+    "`repository` (a numeric id from `list_repositories`, or `owner/name`) instead asks about that named " +
     "repository under the agent key — one ask that changes the subject and nothing else, so " +
     "every parameter below means the same thing either way. " +
     "Pass `branch` for three more: which tests fail intermittently rather than consistently (the " +
@@ -936,9 +936,11 @@ const getRepositoryOverview: ToolDefinition = {
           "Ask about THIS repository instead of the one the configured sgk_… key resolves to — " +
           "the ask that makes the other four repositories visible to an agent holding a " +
           "single-repository key. The value is the repository's NUMERIC ID, exactly as served " +
-          "in `list_repositories` entries' `id` — not the `org/repo` handle: the plural endpoint " +
-          "looks the id up inside the calling key's own read boundary, and a handle casts to no " +
-          "id and answers 404. " +
+          "in `list_repositories` entries' `id`, or its `owner/name` (`full_name`) on a deployment " +
+          "that resolves it: the plural endpoint looks the repository up inside the calling key's " +
+          "own read boundary. OPTIONAL when only a member key is held and it reaches ONE " +
+          "repository — the bridge reads `list_repositories` itself and uses that one; if the key " +
+          "reaches several, the answer lists their names and you pass one here. " +
           "The credential changes with it: the call authenticates with EITHER member credential, " +
           "whichever is set — SPECGUARD_AGENT_API_KEY (an sga_… agent key; the set of " +
           "repositories granted onto it at mint time is the boundary the id is resolved " +
@@ -959,8 +961,9 @@ const getRepositoryOverview: ToolDefinition = {
           "SPECGUARD_API_KEY on GET /api/v1/repository, exactly as before this argument " +
           "existed, so an operator who sets neither member key is unaffected. One key of ANY " +
           "kind can sit under SPECGUARD_API_KEY (classified by its prefix); a singular call " +
-          "needs an sgk_… key there, and with only an agent or user key held it is refused " +
-          "with the `repository` remedy instead of a missing-variable sentence.",
+          "needs an sgk_… key there, and with only an agent or user key held and no `repository` " +
+          "named, the bridge lists the repositories that key reaches and asks about the one it " +
+          "reaches — or, when it reaches several (or none), says so and lists their names.",
       },
       branch: {
         type: "string",
@@ -1519,7 +1522,11 @@ const getRepositoryOverview: ToolDefinition = {
     // below, so the pair (path, credential) cannot be mixed: either mixed
     // pairing is a 401 at the deployment by design, and both mistakes are
     // refused there, legibly, instead.
-    const { api, path } = repositoryTarget(context.config, repository);
+    const { api, path } = await resolveRepositoryTarget(
+      context.config,
+      repository,
+      context.fetch,
+    );
 
     const overview = await getJsonObject(
       api,

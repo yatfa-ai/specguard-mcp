@@ -821,9 +821,14 @@ function notFoundMessage(body: string): string | undefined {
  * `SPECGUARD_API_KEY` missing together — is unchanged: an operator with no
  * key at all still needs to be told to mint one.
  *
- * Both such tools call it — `near-duplicate-clusters.ts` and
- * `repository-overview.ts` — and a tool that grows a `repository` argument
- * joins by calling this, not by re-spelling the branch. Blank-string and
+ * The three tools that ask over this axis (`repository-overview.ts`,
+ * `near-duplicate-clusters.ts`, `find-tests-near-behavior.ts`) call
+ * `resolveRepositoryTarget` below, which is this function plus the one lookup
+ * the member-key branch can now do for itself (SPGD-2169): their repository-less
+ * member-key ask no longer ends in this branch's refusal. This function stays
+ * the synchronous decision of every other branch, and a tool that grows a
+ * `repository` argument joins by calling the resolver, not by re-spelling the
+ * branch. Blank-string and
  * `optionalString` handling stays in the tools: this decides transport and
  * credential from the ask exactly as handed to it, `undefined` being the
  * one spelling of "no ask".
@@ -845,6 +850,76 @@ export function repositoryTarget(
     throw repositoryLessMemberKeyError(config);
   }
   return { api: requireApiConfig(config), path: "/api/v1/repository" };
+}
+
+/**
+ * `repositoryTarget`, with the one branch it cannot take synchronously: a
+ * repository-less ask holding only a member key (`sga_…` / `sgu_…`).
+ *
+ * Every other branch is `repositoryTarget`'s own, returned unchanged — a named
+ * `repository` rides the plural path, a held `sgk_` slot the singular one, and
+ * nothing held is the `requireApiConfig` message — so the requests and
+ * messages those asks produce stay byte-identical. The member-key branch does
+ * the lookup the old refusal used to hand to the caller as a two-call detour:
+ * it reads `GET /api/v1/repositories` under the credential the plural request
+ * would carry (`requireUserOrAgentApiConfig`, agent key preferred), and then
+ *
+ * - exactly ONE reachable repository is the answer: the target is
+ *   `/api/v1/repositories/<id>` by NUMERIC id (the id works against deployments
+ *   that predate `owner/name` addressing);
+ * - SEVERAL is refused with every `full_name` listed and `repository` as the
+ *   next step — it names no variable to set and no key to mint, because
+ *   neither is the fix;
+ * - NONE is refused stating that the key reaches no repository.
+ *
+ * The list's own 401/403/404 refusals travel the ordinary `describeFailure`
+ * path, since the lookup is a plain `getJsonObject`.
+ */
+export async function resolveRepositoryTarget(
+  config: Config,
+  repository: string | undefined,
+  fetchImpl: typeof globalThis.fetch,
+): Promise<{ api: CredentialledApiConfig; path: string }> {
+  const memberKeyOnly =
+    repository === undefined &&
+    config.apiKey === undefined &&
+    (config.agentApiKey !== undefined || config.userApiKey !== undefined);
+  if (!memberKeyOnly) return repositoryTarget(config, repository);
+
+  const api = requireUserOrAgentApiConfig(config);
+  const listing = await getJsonObject(api, "/api/v1/repositories", {}, fetchImpl);
+  const entries = Array.isArray(listing["repositories"]) ? listing["repositories"] : [];
+
+  if (entries.length === 0) {
+    throw new ConfigError(
+      "This tool needs to know which repository to ask about, and the configured key reaches no " +
+        "repository, so there is nothing to ask about. Check that the key was granted at least one " +
+        "repository (`list_repositories` shows the set the key reaches).",
+    );
+  }
+
+  if (entries.length === 1) {
+    const only = entries[0] as Record<string, unknown> | null;
+    const id = only?.["id"];
+    if ((typeof id === "string" && id !== "") || typeof id === "number") {
+      return { api, path: `/api/v1/repositories/${encodeURIComponent(String(id))}` };
+    }
+    throw new ApiError(
+      "`GET /api/v1/repositories` returned one repository with no `id`, so it cannot be addressed. " +
+        "Pass `repository` explicitly.",
+    );
+  }
+
+  const names = entries.map((entry) => {
+    const record = entry as Record<string, unknown> | null;
+    const name = record?.["full_name"];
+    return typeof name === "string" ? name : String(record?.["id"] ?? "(unnamed)");
+  });
+  throw new ConfigError(
+    `The configured key reaches ${entries.length} repositories, so this tool cannot tell which one ` +
+      `you mean: ${names.join(", ")}. ` +
+      "Pass `repository` (its numeric id or `owner/name`, as `list_repositories` reports) to ask about one.",
+  );
 }
 
 /**

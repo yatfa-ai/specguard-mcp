@@ -95,6 +95,28 @@ export function stubFetch(response: { status?: number; body?: string } = {}): St
 }
 
 /**
+ * A `fetch` that answers by request PATH — for a call that makes more than one
+ * request (the repository-less member-key lookup is a list, then the plural
+ * read) and so cannot be stubbed with one canned body. A path with no route
+ * answers 404, so a request the test did not expect fails loudly instead of
+ * receiving someone else's body.
+ */
+export function stubRoutedFetch(
+  routes: Record<string, { status?: number; body?: string }>,
+): StubFetch {
+  const requests: RecordedRequest[] = [];
+
+  const impl = (async (input: unknown, init?: RequestInit) => {
+    record(requests, input, init);
+    const route = routes[new URL(String(input)).pathname];
+    if (route === undefined) return new Response("{}", { status: 404 });
+    return new Response(route.body ?? "{}", { status: route.status ?? 200 });
+  }) as unknown as typeof globalThis.fetch;
+
+  return { fetch: impl, requests };
+}
+
+/**
  * A `fetch` whose HEADERS resolve at once and whose BODY arrives later — or,
  * with `"never"`, not at all.
  *

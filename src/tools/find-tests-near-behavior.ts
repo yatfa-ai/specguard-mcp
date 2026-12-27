@@ -1,5 +1,5 @@
 import { ArgumentError } from "../errors.js";
-import { getJsonObject, repositoryTarget } from "../support/specguard-api.js";
+import { getJsonObject, resolveRepositoryTarget } from "../support/specguard-api.js";
 import { optionalPositiveInteger, optionalString, requireString } from "./args.js";
 import type { ToolDefinition, ToolResult } from "./types.js";
 
@@ -81,7 +81,7 @@ const findTestsNearBehavior: ToolDefinition = {
     "`behavior` is REQUIRED: a behavior phrase in plain words (trimmed; blank is refused here before " +
     "any request, and so is a NUL character — the server would read it as no ask and answer the whole " +
     "overview with `near: null`, which would look like an answered ask). " +
-    "WHICH repository is asked is optional: pass `repository` (a numeric id from `list_repositories`) " +
+    "WHICH repository is asked is optional: pass `repository` (a numeric id from `list_repositories`, or `owner/name`) " +
     "to ask that named repository under either member credential — the agent key preferred, the person " +
     "key when no agent key is set — or omit it to ask the repository the configured sgk_… key resolves " +
     "to. Same endpoints and credentials as `get_repository_overview`: without `repository`, an `sgk_` " +
@@ -90,9 +90,10 @@ const findTestsNearBehavior: ToolDefinition = {
     "preferred, and, when that is not set, SPECGUARD_USER_API_KEY (an sgu_… person key); with both set " +
     "the agent key wins. One key of ANY kind can sit under SPECGUARD_API_KEY — it is classified by " +
     "its prefix (sgk_ → repository, sgu_ → user, sga_ → agent) — but a repository-less ask still " +
-    "needs an sgk_… key there (or a `repository`): held only an agent or user key, the ask is " +
-    "refused with the real cause and the `repository` remedy, never told to set a variable or mint " +
-    "a key. The server owns the refusals on that path: a repository outside the presented " +
+    "needs an sgk_… key there or a `repository`: held only an agent or user key and no `repository`, " +
+    "the bridge reads `list_repositories` and asks about the one repository the key reaches — or, " +
+    "when it reaches several (or none), says so and lists their names; it never tells you to set a " +
+    "variable or mint a key. The server owns the refusals on that path: a repository outside the presented " +
     "credential's grant answers 404, person and agent alike. " +
     "The response is the endpoint's full body with the `near` block OPENED, passed through unmodified — " +
     "with the one surface difference `get_repository_overview` documents for its own `repository` ask: " +
@@ -116,7 +117,10 @@ const findTestsNearBehavior: ToolDefinition = {
         description:
           "Ask THIS repository instead of the one the configured sgk_… key resolves to. The " +
           "value is the repository's NUMERIC ID, exactly as served in `list_repositories` " +
-          "entries' `id` — not the `org/repo` handle. " +
+          "entries' `id`, or its `owner/name` (`full_name`) on a deployment that resolves it. " +
+          "OPTIONAL when only a member key is held and it reaches ONE repository — the bridge " +
+          "reads `list_repositories` itself and uses that one; if the key reaches several, the " +
+          "answer lists their names and you pass one here. " +
           "The credential changes with it: the call authenticates with EITHER member credential, " +
           "whichever is set — SPECGUARD_AGENT_API_KEY (an sga_… agent key; the set of " +
           "repositories granted onto it at mint time is the boundary the id is resolved " +
@@ -126,8 +130,9 @@ const findTestsNearBehavior: ToolDefinition = {
           "indistinguishable from one that does not exist. " +
           "Omit it — or pass a blank — and the call is the singular one under SPECGUARD_API_KEY. " +
           "One key of ANY kind can sit under SPECGUARD_API_KEY (classified by its prefix); a " +
-          "singular ask needs an sgk_… key there, and with only an agent or user key held it is " +
-          "refused with the `repository` remedy instead of a missing-variable sentence.",
+          "singular ask needs an sgk_… key there, and with only an agent or user key held and no " +
+          "`repository` named, the bridge lists the repositories that key reaches and asks about " +
+          "the one it reaches — or, when it reaches several (or none), says so and lists their names.",
       },
       limit: {
         type: "integer",
@@ -161,7 +166,11 @@ const findTestsNearBehavior: ToolDefinition = {
     }
     const repository = optionalString(args["repository"], "repository");
     const limit = optionalPositiveInteger(args["limit"], "limit");
-    const { api, path } = repositoryTarget(context.config, repository);
+    const { api, path } = await resolveRepositoryTarget(
+      context.config,
+      repository,
+      context.fetch,
+    );
 
     // `limit` rides the wire only when supplied, so an ask without it is
     // byte-identical to the request this tool made before `limit` existed. The
