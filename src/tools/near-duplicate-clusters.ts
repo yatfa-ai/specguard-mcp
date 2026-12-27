@@ -1,5 +1,5 @@
 import { ApiError } from "../errors.js";
-import { getJsonObject, repositoryTarget } from "../support/specguard-api.js";
+import { getJsonObject, resolveRepositoryTarget } from "../support/specguard-api.js";
 import { optionalBoolean, optionalPositiveInteger, optionalString } from "./args.js";
 import type { ToolDefinition, ToolResult } from "./types.js";
 
@@ -144,7 +144,7 @@ const nearDuplicateClusters: ToolDefinition = {
     "Calling this tool IS the ask; by default one call returns the whole census — the clusters are " +
     "the repository's, computed over every run. Two optional arguments bound the view instead (below). " +
     "WHICH repository is censused: pass `repository` " +
-    "(a numeric id from `list_repositories`) to census that named repository under either member " +
+    "(a numeric id from `list_repositories`, or `owner/name`) to census that named repository under either member " +
     "credential — the agent key preferred, the person key when no agent key is set — or omit it to " +
     "census the repository the configured sgk_… key resolves to, exactly as before the argument " +
     "existed. " +
@@ -244,7 +244,10 @@ const nearDuplicateClusters: ToolDefinition = {
         description:
           "Census THIS repository instead of the one the configured sgk_… key resolves to. The " +
           "value is the repository's NUMERIC ID, exactly as served in `list_repositories` " +
-          "entries' `id` — not the `org/repo` handle. " +
+          "entries' `id`, or its `owner/name` (`full_name`) on a deployment that resolves it. " +
+          "OPTIONAL when only a member key is held and it reaches ONE repository — the bridge " +
+          "reads `list_repositories` itself and uses that one; if the key reaches several, the " +
+          "answer lists their names and you pass one here. " +
           "The credential changes with it: the call authenticates with EITHER member credential, " +
           "whichever is set — SPECGUARD_AGENT_API_KEY (an sga_… agent key; the set of " +
           "repositories granted onto it at mint time is the boundary the id is resolved " +
@@ -257,8 +260,9 @@ const nearDuplicateClusters: ToolDefinition = {
           "Omit it — or pass a blank — and the call is byte-for-byte the singular one under " +
           "SPECGUARD_API_KEY, exactly as before this argument existed. One key of ANY kind can " +
           "sit under SPECGUARD_API_KEY (classified by its prefix); a singular census needs an " +
-          "sgk_… key there, and with only an agent or user key held it is refused with the " +
-          "`repository` remedy instead of a missing-variable sentence.",
+          "sgk_… key there, and with only an agent or user key held and no `repository` named, " +
+          "the bridge lists the repositories that key reaches and censuses the one it reaches — " +
+          "or, when it reaches several (or none), says so and lists their names.",
       },
       summary: {
         type: "boolean",
@@ -312,7 +316,11 @@ const nearDuplicateClusters: ToolDefinition = {
     // design and both are refused there, legibly, instead. This site only
     // decides what it asks — no repository named means the singular census,
     // a name means the plural one under either member credential (SPGD-1106).
-    const { api, path } = repositoryTarget(context.config, repository);
+    const { api, path } = await resolveRepositoryTarget(
+      context.config,
+      repository,
+      context.fetch,
+    );
 
     const overview = await getJsonObject(api, path, query, context.fetch);
 

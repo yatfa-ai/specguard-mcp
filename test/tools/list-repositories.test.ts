@@ -597,32 +597,13 @@ describe("the two credential slots refuse each other's tools", () => {
     assert.deepEqual(result.structured, { repository: { full_name: "acme/app" } });
   });
 
-  it("refuses get_repository_overview's default call with the member-key sentence when only the user key is set", async () => {
-    // The half that makes the assertion above a seam rather than a swap, updated
-    // for prefix classification: the tool that worked before must still refuse
-    // here, and the refusal still names no key variable — a held `sgu_` key is
-    // not a missing key, so the sentence names the key and the `repository`
-    // remedy instead of sending this operator to set a variable.
-    const http = stubFetch({ body: "{}" });
-
-    const error = await rejects(
-      getRepositoryOverview.run({}, toolContext({ env: USER_ENV, fetch: http.fetch })),
-      /sgu_… user key/,
-    );
-
-    assert.match(error.message, /Pass `repository` \(a numeric id from `list_repositories`\)/);
-    assert.doesNotMatch(error.message, /SPECGUARD_API_KEY/);
-    assert.doesNotMatch(error.message, /sgk_/);
-    assert.equal(http.requests.length, 0, "no request should be made without the credential");
-  });
-
   it("answers list_repositories under an sga_ key filed under SPECGUARD_API_KEY — one key, any variable", async () => {
     // Prefix classification, end to end on the discovery tool: an `sga_`
     // value under `SPECGUARD_API_KEY` is filed into the agent slot, so this
     // environment — no `SPECGUARD_AGENT_API_KEY` anywhere — lists under the
     // agent credential exactly as `AGENT_ENV` does, and the same environment's
-    // repository-less `get_repository_overview` call is refused with the
-    // member-key sentence (pinned beside the other tool).
+    // repository-less `get_repository_overview` call resolves through this
+    // very list (pinned in `repositoryless-member-key.test.ts`).
     const http = stubFetch({ body: BODY });
 
     const result = await listRepositories.run(
