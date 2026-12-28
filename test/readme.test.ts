@@ -484,3 +484,81 @@ describe("the response keys a description names", () => {
     });
   }
 });
+
+/**
+ * The Setup section is the README's front door: two variables, one key of any
+ * kind, one example question with its answer. The reference below it (Install,
+ * Configure, The tools) is unchanged. These checks keep the front door short,
+ * first, and true: the example must name a tool the registry really serves, and
+ * the registration JSON must not grow back the three-key-variables model.
+ */
+describe("the Setup section", () => {
+  const SETUP_HEADING = "## Setup";
+  const setupStart = README_LINES.indexOf(SETUP_HEADING);
+
+  /** The section body: up to the next `##` heading (a `###` stays inside). */
+  function setupBody(): string[] {
+    const body = README_LINES.slice(setupStart + 1);
+    const end = body.findIndex((line) => /^##\s/.test(line));
+    return end === -1 ? body : body.slice(0, end);
+  }
+
+  /** Smallest line count that fits the block today, with slack — not a count to keep in prose. */
+  const MAX_SETUP_LINES = 45;
+
+  it("exists, is non-empty, and comes before Install, Configure and The tools", () => {
+    assert.notEqual(setupStart, -1, `README.md has no "${SETUP_HEADING}" heading`);
+    for (const later of ["## Install", "## Configure", TOOLS_HEADING]) {
+      const index = README_LINES.indexOf(later);
+      assert.notEqual(index, -1, `README.md has no "${later}" heading to order against`);
+      assert.ok(setupStart < index, `"${SETUP_HEADING}" must precede "${later}"`);
+    }
+    assert.ok(
+      setupBody().some((line) => line.trim() !== ""),
+      "the Setup section is empty",
+    );
+  });
+
+  it("registers the bridge with exactly SPECGUARD_ENDPOINT and SPECGUARD_API_KEY", () => {
+    assert.notEqual(setupStart, -1, `README.md has no "${SETUP_HEADING}" heading`);
+    const lines = setupBody();
+    const open = lines.findIndex((line) => line.trim().startsWith("```json"));
+    assert.notEqual(open, -1, "the Setup section has no fenced json block");
+    const close = lines.findIndex((line, i) => i > open && line.trim() === "```");
+    assert.notEqual(close, -1, "the Setup section's json block is never closed");
+
+    const config = JSON.parse(lines.slice(open + 1, close).join("\n")) as {
+      mcpServers: Record<string, { env: Record<string, string> }>;
+    };
+    const servers = Object.values(config.mcpServers);
+    assert.equal(servers.length, 1, "the Setup JSON registers exactly one server");
+    assert.deepEqual(Object.keys(servers[0]!.env).sort(), [
+      "SPECGUARD_API_KEY",
+      "SPECGUARD_ENDPOINT",
+    ]);
+  });
+
+  it("names a tool the registry serves in its example, and no other key variable", () => {
+    assert.notEqual(setupStart, -1, `README.md has no "${SETUP_HEADING}" heading`);
+    const body = setupBody().join("\n");
+    const served = TOOLS.map((tool) => tool.name).filter((name) =>
+      body.includes(`\`${name}\``),
+    );
+    assert.ok(
+      served.length > 0,
+      "the Setup example names no tool that exists in TOOLS — a renamed tool would leave the front door pointing at nothing",
+    );
+    for (const variable of ["SPECGUARD_USER_API_KEY", "SPECGUARD_AGENT_API_KEY"]) {
+      assert.ok(!body.includes(variable), `the Setup section must not mention ${variable}`);
+    }
+  });
+
+  it("stays short", () => {
+    assert.notEqual(setupStart, -1, `README.md has no "${SETUP_HEADING}" heading`);
+    const length = setupBody().length;
+    assert.ok(
+      length <= MAX_SETUP_LINES,
+      `the Setup section is ${length} lines; keep it under ${MAX_SETUP_LINES} — detail belongs in Configure and The tools`,
+    );
+  });
+});

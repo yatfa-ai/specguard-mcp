@@ -15,6 +15,43 @@ bridge is how an agent reaches it without scraping a web UI.
 > exists — see [The tools](#the-tools) for what is in it. The toolset **grows gradually** — see
 > [Adding a tool](#adding-a-tool). It is not published to npm yet; install from a checkout.
 
+## Setup
+
+Two variables, one key. Install the bridge from a checkout ([Install](#install) has the commands),
+then register it with your MCP client — for Claude Code:
+
+```json
+{
+  "mcpServers": {
+    "specguard": {
+      "command": "node",
+      "args": ["/path/to/specguard-mcp/dist/bin/specguard-mcp.js"],
+      "env": {
+        "SPECGUARD_ENDPOINT": "https://specguard.example.com",
+        "SPECGUARD_API_KEY": "sgk_…"
+      }
+    }
+  }
+}
+```
+
+`SPECGUARD_ENDPOINT` is your SpecGuard deployment's root URL, scheme included. `SPECGUARD_API_KEY`
+takes one key of any kind (`sgk_…`, `sga_…` or `sgu_…`): it is recognised from its prefix, and when
+the key reaches a single repository no repository id is needed.
+
+Then ask your agent a question:
+
+> **Which tests are slowest?**
+
+The agent calls `get_repository_overview` with no arguments. The answer is the repository it is about
+and `latest_run.slowest_examples` — the run's slowest tests, each row carrying `file_path`,
+`line_number` and `duration_seconds`.
+
+When the key reaches several repositories, the answer lists their names and you pass one as
+`repository`. A failure message names the cause and the next step.
+
+Install, Configure and The tools below are reference.
+
 ## Install
 
 ```bash
