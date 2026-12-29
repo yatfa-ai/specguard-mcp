@@ -82,7 +82,7 @@ const listRepositoryApiKeys: ToolDefinition = {
     "took — nothing has presented the dead token since the cut; a timestamp means the dead " +
     "token is still arriving, and that row's `token_hint` is what to hunt in the secret stores " +
     "that may still hold it. Live rows carry no `last_refused_at` key. " +
-    "Takes `repository_id` (the numeric id `list_repositories` reports, not the `org/repo` handle). " +
+    "Takes `repository_id` (the numeric id `list_repositories` reports, or its `owner/name`, case-insensitive; the bridge sends it URL-encoded). " +
     "It authenticates with EITHER of this server's two key-administration credentials, whichever " +
     "is set: SPECGUARD_AGENT_API_KEY (an sga_… key — the call then reaches only the repositories " +
     "granted onto that key at mint time, and only where the grant carries `keys.manage`; a caller " +
@@ -99,8 +99,9 @@ const listRepositoryApiKeys: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository whose API keys to list — its numeric id, as `add_repository` " +
-          "returns and `list_repositories` reports, not the `org/repo` handle.",
+          "The repository whose API keys to list — its numeric id (as `add_repository` " +
+          "returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
     },
     required: ["repository_id"],

@@ -46,7 +46,8 @@ const removeRepository: ToolDefinition = {
     "gesture in this toolset, and once it returns 204 the repository and its history " +
     "cannot be brought back. " +
     "Takes `repository_id` — the numeric id `add_repository` and `list_repositories` " +
-    "report, not the `org/repo` handle. " +
+    "report, or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`; the " +
+    "bridge sends it URL-encoded). " +
     "It authenticates with EITHER of this server's two repository-administration credentials, " +
     "whichever is set: SPECGUARD_AGENT_API_KEY (an sga_… key — the call then reaches only the " +
     "repositories granted onto that key at mint time, and only where the grant carries " +
@@ -62,8 +63,9 @@ const removeRepository: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The id of the repository to remove — the numeric id `add_repository` returns " +
-          "and `list_repositories` reports, not the `org/repo` handle. SpecGuard scopes " +
+          "The repository to remove — its numeric id (as `add_repository` returns " +
+          "and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded. SpecGuard scopes " +
           "the lookup to repositories you may act on and answers 404 otherwise.",
       },
     },

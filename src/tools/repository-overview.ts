@@ -26,8 +26,9 @@ import type { ToolDefinition, ToolResult } from "./types.js";
  * Everything above answers about the one repository the configured `sgk_` key
  * RESOLVES TO — with five repositories in play, four of them are invisible to
  * every agent holding a single-repository key. `repository` is the ask that
- * fixes that: name one by its numeric id (the id `list_repositories` reports,
- * not the `org/repo` handle — the plural endpoint looks the id up inside the
+ * fixes that: name one by its numeric id (the id `list_repositories` reports;
+ * its `owner/name` also resolves on a deployment that accepts it — the plural
+ * endpoint looks the repository up inside the
  * calling credential's own read boundary) and the tool calls the PLURAL
  * endpoint, `GET /api/v1/repositories/:id`, which serves the same
  * `RepositoryOverview` body with every parameter below honoured exactly as the

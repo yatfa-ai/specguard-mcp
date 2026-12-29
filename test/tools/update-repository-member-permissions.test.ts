@@ -325,10 +325,10 @@ describe("update_repository_member_permissions — the operative prose it teache
     );
   });
 
-  it("description: repository_id is the numeric id list_repositories reports, not the org/repo handle", () => {
+  it("description: repository_id is the numeric id or the owner/name list_repositories reports", () => {
     assert.match(
       d,
-      /Takes `repository_id` — the numeric id `list_repositories` reports, not the `org\/repo` handle/,
+      /Takes `repository_id` — the numeric id `list_repositories` reports, or its `owner\/name` \(case-insensitive; the bridge sends it URL-encoded\)/,
     );
   });
 

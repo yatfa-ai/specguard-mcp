@@ -44,7 +44,7 @@ const revokeRepositoryApiKey: ToolDefinition = {
     "a human mints a new key in a browser. " +
     "Authorization is the `keys_manage` capability — a member without it is refused " +
     "403 in SpecGuard's own words. A 204 means the key is revoked. " +
-    "Takes `repository_id` (the numeric id `list_repositories` reports) and `key_id` — the mint " +
+    "Takes `repository_id` (the numeric id `list_repositories` reports, or its `owner/name`, case-insensitive; the bridge sends it URL-encoded) and `key_id` — the mint " +
     "response carries the id of the key IT minted in its `api_key` block " +
     "(`create_repository_api_key`, or `add_repository` for the registration key), and every OTHER " +
     "key's id comes from `list_repository_api_keys`. " +
@@ -63,8 +63,9 @@ const revokeRepositoryApiKey: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository the key belongs to — its numeric id, as `add_repository` " +
-          "returns and `list_repositories` reports, not the `org/repo` handle.",
+          "The repository the key belongs to — its numeric id (as `add_repository` " +
+          "returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
       key_id: {
         type: "string",

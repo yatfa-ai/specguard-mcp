@@ -7,6 +7,7 @@ import listRepositoryAgentKeysPresentedRevoked from "../../src/tools/list-reposi
 import listRepositoryApiKeys from "../../src/tools/list-repository-api-keys.js";
 import listRepositoryMembers from "../../src/tools/list-repository-members.js";
 import removeRepository from "../../src/tools/remove-repository.js";
+import removeRepositoryRun from "../../src/tools/remove-repository-run.js";
 import removeRepositoryMember from "../../src/tools/remove-repository-member.js";
 import renameRepository from "../../src/tools/rename-repository.js";
 import revokeRepositoryAgentKey from "../../src/tools/revoke-repository-agent-key.js";
@@ -149,5 +150,54 @@ describe("per-tool path-segment encoding", () => {
 
   it("covers 12 distinct tools, so a new path-building tool must join the table", () => {
     assert.equal(new Set(ROWS.map((row) => row.tool.name)).size, 12);
+  });
+
+  // `repository_id` accepts `owner/name` as well as the numeric id: the server
+  // resolves either, and the bridge's only duty is to send the handle as ONE
+  // encoded segment. A plain, well-formed handle shows the intended use.
+  describe("an owner/name handle in repository_id", () => {
+    it("list_repository_members (read) sends acme/billing as acme%2Fbilling", async () => {
+      const http = stubFetch({ status: 200, body: "{}" });
+
+      await listRepositoryMembers.run(
+        { repository_id: "acme/billing" },
+        toolContext({ env: USER_ENV, fetch: http.fetch }),
+      );
+
+      assert.equal(http.requests[0]?.url, "https://sg.example.com/api/v1/repositories/acme%2Fbilling/members");
+    });
+
+    it("revoke_repository_api_key (write) sends acme/billing as acme%2Fbilling", async () => {
+      const http = stubFetch({ status: 204, body: "" });
+
+      await revokeRepositoryApiKey.run(
+        { repository_id: "acme/billing", key_id: "7" },
+        toolContext({ env: USER_ENV, fetch: http.fetch }),
+      );
+
+      assert.equal(http.requests[0]?.url, "https://sg.example.com/api/v1/repositories/acme%2Fbilling/api_keys/7");
+    });
+  });
+
+  describe("the repository_id argument text", () => {
+    const ADMIN_TOOLS: ToolDefinition[] = [
+      ...ROWS.map((row) => row.tool),
+      removeRepositoryRun,
+    ];
+
+    for (const tool of ADMIN_TOOLS) {
+      it(`${tool.name} says repository_id is the numeric id or owner/name, not numeric-only`, () => {
+        const properties = tool.inputSchema.properties as Record<string, { description?: string }>;
+        const arg = properties.repository_id?.description ?? "";
+
+        assert.match(arg, /numeric id/);
+        assert.match(arg, /`owner\/name`/);
+        assert.match(arg, /case-insensitive/);
+        assert.match(arg, /URL-encoded/);
+        assert.doesNotMatch(arg, /not the `org\/repo` handle/);
+        assert.doesNotMatch(tool.description, /not the `org\/repo` handle/);
+        assert.match(tool.description, /`owner\/name`/);
+      });
+    }
   });
 });

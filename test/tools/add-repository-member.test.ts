@@ -337,10 +337,10 @@ describe("add_repository_member — the operative prose it teaches", () => {
     );
   });
 
-  it("description: repository_id is the numeric id list_repositories reports, not the org/repo handle", () => {
+  it("description: repository_id is the numeric id or the owner/name list_repositories reports", () => {
     assert.match(
       d,
-      /Takes `repository_id` — the numeric id `list_repositories` reports, not the `org\/repo` handle/,
+      /Takes `repository_id` — the numeric id `list_repositories` reports, or its `owner\/name` \(case-insensitive; the bridge sends it URL-encoded\)/,
     );
   });
 
@@ -384,10 +384,10 @@ describe("add_repository_member — the operative prose it teaches", () => {
 
   // -- The argument descriptions ----------------------------------------------
 
-  it("repository_id argument: the numeric id add_repository returns and list_repositories reports, not the org/repo handle", () => {
+  it("repository_id argument: the numeric id or owner/name add_repository returns and list_repositories reports", () => {
     assert.match(
       repositoryIdArg,
-      /its numeric id, as `add_repository` returns and `list_repositories` reports, not the `org\/repo` handle/,
+      /its numeric id \(as `add_repository` returns and `list_repositories` reports\) or its `owner\/name` \(case-insensitive, as `list_repositories` reports `full_name`\); the bridge sends it URL-encoded/,
     );
   });
 

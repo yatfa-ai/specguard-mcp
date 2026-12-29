@@ -50,8 +50,8 @@ const updateRepositoryMemberPermissions: ToolDefinition = {
     "so pass a numeric-looking id such as `7` as a string, not as a number. " +
     "Authorization is the `members.manage` capability — a member without it is refused 403 in " +
     "SpecGuard's own words. " +
-    "Takes `repository_id` — the numeric id `list_repositories` reports, not the `org/repo` " +
-    "handle. " +
+    "Takes `repository_id` — the numeric id `list_repositories` reports, or its `owner/name` " +
+    "(case-insensitive; the bridge sends it URL-encoded). " +
     "It authenticates with EITHER of this server's two member-administration credentials, whichever " +
     "is set: SPECGUARD_AGENT_API_KEY (an sga_… key — the call then reaches only the repositories " +
     "granted onto that key at mint time, and only where the grant carries `members.manage`; a " +
@@ -69,8 +69,9 @@ const updateRepositoryMemberPermissions: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository the membership belongs to — its numeric id, as `add_repository` " +
-          "returns and `list_repositories` reports, not the `org/repo` handle.",
+          "The repository the membership belongs to — its numeric id (as `add_repository` " +
+          "returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
       member_id: {
         type: "string",

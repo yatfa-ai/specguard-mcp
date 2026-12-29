@@ -68,7 +68,7 @@ const renameRepository: ToolDefinition = {
     "null), deliberately, so the receipt claims nothing about the repository's CI state — " +
     "`list_repositories` is the tool to ask for a run summary. " +
     "Takes `repository_id` — the numeric id `add_repository` returns and `list_repositories` " +
-    "reports, not the `org/repo` handle — and `github_full_name`, the new `org/repo` name. " +
+    "reports, or its `owner/name` (case-insensitive; the bridge sends it URL-encoded) — and `github_full_name`, the new `org/repo` name. " +
     "Needs SPECGUARD_USER_API_KEY (an sgu_… key), the same credential `add_repository` " +
     "writes with and a DIFFERENT one from the sgk_… repository key `get_repository_overview` uses.",
   inputSchema: {
@@ -77,8 +77,9 @@ const renameRepository: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The id of the repository to rename — the numeric id `add_repository` returns and " +
-          "`list_repositories` reports, not the `org/repo` handle. SpecGuard scopes the lookup " +
+          "The repository to rename — its numeric id (as `add_repository` returns and " +
+          "`list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded. SpecGuard scopes the lookup " +
           "to repositories you own and answers 404 otherwise.",
       },
       github_full_name: {
