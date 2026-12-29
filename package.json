@@ -2,7 +2,7 @@
   "name": "specguard-mcp",
   "version": "0.1.65",
   "description": "MCP server exposing SpecGuard suite intelligence to AI coding agents",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "specguard-mcp": "dist/bin/specguard-mcp.js"
