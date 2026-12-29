@@ -887,6 +887,64 @@ export async function resolveRepositoryTarget(
   if (!memberKeyOnly) return repositoryTarget(config, repository);
 
   const api = requireUserOrAgentApiConfig(config);
+  const id = await soleReachableRepositoryId(api, fetchImpl, "repository");
+  return { api, path: `/api/v1/repositories/${encodeURIComponent(id)}` };
+}
+
+/**
+ * The repository id an administration LIST tool asks about — the one it was
+ * handed, or, when it was handed none, the one repository its key reaches
+ * (SPGD-2215).
+ *
+ * The four read-only administration lists (`list_repository_members`,
+ * `list_repository_api_keys`, `list_repository_agent_keys`,
+ * `list_repository_agent_keys_presented_revoked`) used to require
+ * `repository_id`, which sent a single-repository key through a
+ * `list_repositories` detour just to learn the one id it could pass. This is
+ * the same one/several/none answer `resolveRepositoryTarget` gives the
+ * analysis tools, for the tools whose path is built from a bare id.
+ *
+ * - `repositoryId` given: returned UNCHANGED with NO extra request, so every
+ *   call that named a repository stays the single request it always was.
+ * - omitted: `GET /api/v1/repositories` under the credential the member
+ *   endpoint would carry (`requireUserOrAgentApiConfig`, agent key preferred),
+ *   then the single reachable repository's NUMERIC id; several is refused with
+ *   every `full_name` and `argName` as the next step; none says so. No request
+ *   to the member endpoint is made in either refusal.
+ *
+ * The listing parse is `soleReachableRepositoryId`, shared with
+ * `resolveRepositoryTarget` rather than copied. The destructive and write
+ * administration tools deliberately do NOT call this: defaulting a
+ * destructive action to "the only repository" is a different risk decision.
+ */
+export async function resolveAdminRepositoryId(
+  config: Config,
+  repositoryId: string | undefined,
+  fetchImpl: typeof globalThis.fetch,
+  argName = "repository_id",
+): Promise<{ api: CredentialledApiConfig; repositoryId: string }> {
+  const api = requireUserOrAgentApiConfig(config);
+  if (repositoryId !== undefined) return { api, repositoryId };
+
+  return { api, repositoryId: await soleReachableRepositoryId(api, fetchImpl, argName) };
+}
+
+/**
+ * `GET /api/v1/repositories` read down to the ONE repository the key reaches,
+ * as its numeric id (which works against deployments that predate `owner/name`
+ * addressing) — or the refusal naming why there is not exactly one.
+ *
+ * Several is refused with every `full_name` listed and `argName` as the next
+ * step, and none says the key reaches no repository; neither names a variable
+ * to set or a key to mint, because neither is the fix. The list's own
+ * 401/403/404 refusals travel the ordinary `describeFailure` path, since the
+ * lookup is a plain `getJsonObject`.
+ */
+async function soleReachableRepositoryId(
+  api: CredentialledApiConfig,
+  fetchImpl: typeof globalThis.fetch,
+  argName: string,
+): Promise<string> {
   const listing = await getJsonObject(api, "/api/v1/repositories", {}, fetchImpl);
   const entries = Array.isArray(listing["repositories"]) ? listing["repositories"] : [];
 
@@ -901,12 +959,10 @@ export async function resolveRepositoryTarget(
   if (entries.length === 1) {
     const only = entries[0] as Record<string, unknown> | null;
     const id = only?.["id"];
-    if ((typeof id === "string" && id !== "") || typeof id === "number") {
-      return { api, path: `/api/v1/repositories/${encodeURIComponent(String(id))}` };
-    }
+    if ((typeof id === "string" && id !== "") || typeof id === "number") return String(id);
     throw new ApiError(
       "`GET /api/v1/repositories` returned one repository with no `id`, so it cannot be addressed. " +
-        "Pass `repository` explicitly.",
+        `Pass \`${argName}\` explicitly.`,
     );
   }
 
@@ -918,7 +974,7 @@ export async function resolveRepositoryTarget(
   throw new ConfigError(
     `The configured key reaches ${entries.length} repositories, so this tool cannot tell which one ` +
       `you mean: ${names.join(", ")}. ` +
-      "Pass `repository` (its numeric id or `owner/name`, as `list_repositories` reports) to ask about one.",
+      `Pass \`${argName}\` (its numeric id or \`owner/name\`, as \`list_repositories\` reports) to ask about one.`,
   );
 }
 

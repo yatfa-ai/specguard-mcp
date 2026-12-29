@@ -1275,7 +1275,7 @@ is what to hunt in the secret stores that may still hold it. Live rows carry no
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository whose API keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
+| `repository_id` | the repository whose API keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded. **Optional** — omit it when the key reaches exactly one repository — the bridge then uses that one; when it reaches several, the call is refused with every `full_name` listed and you pass one |
 
 **This is the verify step of the mint-and-replace rotation.** After minting a replacement with
 `create_repository_api_key` and deploying it, list here and check the replacement's
@@ -1340,7 +1340,7 @@ answers "is this live key still being used" before you cut anything.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository whose agent keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
+| `repository_id` | the repository whose agent keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded. **Optional** — omit it when the key reaches exactly one repository — the bridge then uses that one; when it reaches several, the call is refused with every `full_name` listed and you pass one |
 
 **The `id` here is the only way to name an agent key on this bridge.** Agent keys have no mint
 tool — the platform mints them web-only at /account, deliberately — so unlike `sgk_` keys there is
@@ -1404,7 +1404,7 @@ token is still being presented somewhere: each row carries `id`, `name`, `owner`
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository to triage — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
+| `repository_id` | the repository to triage — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded. **Optional** — omit it when the key reaches exactly one repository — the bridge then uses that one; when it reaches several, the call is refused with every `full_name` listed and you pass one |
 
 Two readings, stated plainly: **`last_refused_at` is the last observed presentation** — a recency,
 never a claim that something is presenting the token right now. And **an empty
@@ -1432,7 +1432,7 @@ Lists who has access to a SpecGuard repository: one row per member with their `i
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
+| `repository_id` | the repository — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded. **Optional** — omit it when the key reaches exactly one repository — the bridge then uses that one; when it reaches several, the call is refused with every `full_name` listed and you pass one |
 
 The list answers **memberships only** and never reports how many CI keys a member has minted
 (`keys_minted`) — that is a separate `keys.manage` disclosure this endpoint deliberately withholds;

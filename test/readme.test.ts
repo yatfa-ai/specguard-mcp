@@ -562,3 +562,28 @@ describe("the Setup section", () => {
     );
   });
 });
+
+/**
+ * == The four administration lists whose `repository_id` is optional (SPGD-2215)
+ *
+ * Omitted, the one repository the key reaches is used; several is refused with
+ * their names. The argument-table guard above only proves the row EXISTS, so
+ * this pins the sentence that tells a consumer the argument can be left out.
+ */
+describe("README.md: the administration lists with an optional repository_id", () => {
+  for (const name of [
+    "list_repository_members",
+    "list_repository_api_keys",
+    "list_repository_agent_keys",
+    "list_repository_agent_keys_presented_revoked",
+  ]) {
+    it(`marks repository_id optional with the one-repository rule on ${name}`, () => {
+      const section = sectionFor(name);
+      assert.ok(section !== null, `README.md has no "### \`${name}\`" section`);
+      const row = section.find((line) => /^\|\s*`repository_id`\s*\|/.test(line));
+      assert.ok(row !== undefined, `${name}'s argument table has no repository_id row`);
+      assert.match(row, /\*\*Optional\*\* — omit it when the key reaches exactly one repository/);
+      assert.match(row, /when it reaches several, the call is refused with every `full_name` listed/);
+    });
+  }
+});
