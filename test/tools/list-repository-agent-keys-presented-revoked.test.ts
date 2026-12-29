@@ -326,10 +326,10 @@ describe("list_repository_agent_keys_presented_revoked — the operative prose i
 
   // -- The argument description ----------------------------------------------
 
-  it("repository_id argument: the numeric id from add_repository / list_repositories, not the org/repo handle", () => {
+  it("repository_id argument: the numeric id or owner/name from add_repository / list_repositories", () => {
     assert.match(
       repositoryIdArg,
-      /The repository to triage — its numeric id, as `add_repository` returns and `list_repositories` reports, not the `org\/repo` handle/,
+      /The repository to triage — its numeric id \(as `add_repository` returns and `list_repositories` reports\) or its `owner\/name` \(case-insensitive, as `list_repositories` reports `full_name`\); the bridge sends it URL-encoded/,
     );
   });
 

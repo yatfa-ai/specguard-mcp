@@ -1168,7 +1168,7 @@ history are gone short of re-registering from scratch. Confirm with the user bef
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository to remove — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository to remove — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 
 Authorization is the `repo.delete` capability at **either surface** — an owner, or a member granted
 `repo.delete`, may remove the repository. A member without it is refused `403` with SpecGuard's own
@@ -1191,7 +1191,7 @@ delete anywhere on the surface. A `204` means the run is deleted.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository the run belongs to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository the run belongs to — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `run_id` | the id of the run to delete — the numeric id served on `latest_run.id` and on every `history[]` row of `get_repository_overview` (SPGD-2014), the same number `POST /ingest` answers as `test_run_id`; a commit_sha deliberately is not this handle, because one sha can name several runs of one repository |
 
 The id is scoped to `repository_id`: a run id belonging to a different repository answers the **same
@@ -1233,7 +1233,7 @@ until revoked.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository to mint the key for — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository to mint the key for — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `name` | an optional label for the key; omit it to let SpecGuard use its default name |
 
 The body comes back as SpecGuard serves it: an `api_key` block (`id`, `name`, `token`, `hint`,
@@ -1275,7 +1275,7 @@ is what to hunt in the secret stores that may still hold it. Live rows carry no
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository whose API keys to list — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository whose API keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 
 **This is the verify step of the mint-and-replace rotation.** After minting a replacement with
 `create_repository_api_key` and deploying it, list here and check the replacement's
@@ -1309,7 +1309,7 @@ Revokes one CI API key on a SpecGuard repository. The key stops authenticating i
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository the key belongs to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository the key belongs to — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `key_id` | the id of the key to revoke — the mint response carries the id of the key it minted in its `api_key` block (`create_repository_api_key`, or `add_repository` for the registration key); every **other** key's id comes from `list_repository_api_keys` |
 
 The `key_id` is scoped to `repository_id`: a key id belonging to a different repository is refused
@@ -1340,7 +1340,7 @@ answers "is this live key still being used" before you cut anything.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository whose agent keys to list — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository whose agent keys to list — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 
 **The `id` here is the only way to name an agent key on this bridge.** Agent keys have no mint
 tool — the platform mints them web-only at /account, deliberately — so unlike `sgk_` keys there is
@@ -1371,7 +1371,7 @@ multi-repository key.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository whose key-administration scope the call is made under — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle. The cut itself lands on every repository in the key's stored set |
+| `repository_id` | the repository whose key-administration scope the call is made under — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded. The cut itself lands on every repository in the key's stored set |
 | `key_id` | the id of the agent key to revoke, as served by `list_repository_agent_keys` — the only id source, because agent keys have no mint tool on this bridge |
 
 This endpoint answers **`200` with the disclosure body**, not the empty `204` the sgk_ sibling
@@ -1404,7 +1404,7 @@ token is still being presented somewhere: each row carries `id`, `name`, `owner`
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository to triage — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository to triage — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 
 Two readings, stated plainly: **`last_refused_at` is the last observed presentation** — a recency,
 never a claim that something is presenting the token right now. And **an empty
@@ -1432,7 +1432,7 @@ Lists who has access to a SpecGuard repository: one row per member with their `i
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 
 The list answers **memberships only** and never reports how many CI keys a member has minted
 (`keys_minted`) — that is a separate `keys.manage` disclosure this endpoint deliberately withholds;
@@ -1459,7 +1459,7 @@ permissions.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository to grant access to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository to grant access to — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `handle` | the person's GitHub **login** — `octocat`, not a profile URL and not a display name; SpecGuard refuses both with its own sentence |
 | `permissions` | an optional list of permission strings (`view`, `keys.manage`, `members.manage`, `repo.delete`); omit it to grant access with no additional permissions |
 
@@ -1491,7 +1491,7 @@ Replaces one member's permission set on a SpecGuard repository.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository the membership belongs to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository the membership belongs to — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `member_id` | the id of the **membership** row to edit — not a user id, not the handle. Scoped to `repository_id`: a foreign membership id is refused `404` |
 | `permissions` | the member's **complete new** permission set (`view`, `keys.manage`, `members.manage`, `repo.delete`) — it replaces what they hold today, it is not merged |
 
@@ -1524,7 +1524,7 @@ it is revoked.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the repository the membership belongs to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the repository the membership belongs to — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `member_id` | the id of the **membership** row to revoke — not a user id, not the handle. Scoped to `repository_id`: a foreign membership id is refused `404` |
 
 **Revoking does NOT revoke that member's minted CI keys.** Any `sgk_…` keys they created on the
@@ -1552,7 +1552,7 @@ keeping every API key, run and intent on it.
 
 | argument | |
 | --- | --- |
-| `repository_id` | the id of the repository to rename — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org/repo` handle |
+| `repository_id` | the id of the repository to rename — its numeric `id` (as `add_repository` returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as `list_repositories` reports `full_name`); the bridge sends it URL-encoded |
 | `github_full_name` | the new GitHub full name, `org/repo` — sent top-level in the body, not nested under `repository` |
 
 This is the alternative to the remove-and-re-register path: that one **deletes every API key, run

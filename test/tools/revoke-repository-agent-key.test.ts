@@ -361,10 +361,10 @@ describe("revoke_repository_agent_key — the operative prose it teaches", () =>
 
   // -- The argument descriptions ---------------------------------------------
 
-  it("repository_id argument: the numeric id from add_repository / list_repositories, not the org/repo handle — and the CUT lands on every repository in the key's stored set", () => {
+  it("repository_id argument: the numeric id or owner/name from add_repository / list_repositories — and the CUT lands on every repository in the key's stored set", () => {
     assert.match(
       repositoryIdArg,
-      /The repository whose key-administration scope the call is made under — its numeric id, as `add_repository` returns and `list_repositories` reports, not the `org\/repo` handle/,
+      /The repository whose key-administration scope the call is made under — its numeric id \(as `add_repository` returns and `list_repositories` reports\) or its `owner\/name` \(case-insensitive, as `list_repositories` reports `full_name`\); the bridge sends it URL-encoded/,
     );
     assert.match(repositoryIdArg, /The CUT, however, lands on every repository in the key's stored set/);
   });

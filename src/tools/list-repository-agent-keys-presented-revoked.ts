@@ -55,7 +55,7 @@ const listRepositoryAgentKeysPresentedRevoked: ToolDefinition = {
     "mint time and nothing persisted it. " +
     "Authorization is the `keys_manage` capability — a caller without it is refused 403 in " +
     "SpecGuard's own words. " +
-    "Takes `repository_id` (the numeric id `list_repositories` reports, not the `org/repo` handle). " +
+    "Takes `repository_id` (the numeric id `list_repositories` reports, or its `owner/name`, case-insensitive; the bridge sends it URL-encoded). " +
     "It authenticates with EITHER of this server's two key-administration credentials, whichever " +
     "is set: SPECGUARD_AGENT_API_KEY (an sga_… key — the call then reaches only the repositories " +
     "granted onto that key at mint time, and only where the grant carries `keys.manage`; a " +
@@ -72,8 +72,9 @@ const listRepositoryAgentKeysPresentedRevoked: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository to triage — its numeric id, as `add_repository` returns and " +
-          "`list_repositories` reports, not the `org/repo` handle.",
+          "The repository to triage — its numeric id (as `add_repository` returns and " +
+          "`list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
     },
     required: ["repository_id"],

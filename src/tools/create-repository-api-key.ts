@@ -43,7 +43,7 @@ const createRepositoryApiKey: ToolDefinition = {
     "`list_repository_api_keys`. " +
     "Minting does not disturb existing keys: each key on a repository authenticates " +
     "independently until revoked. " +
-    "Takes `repository_id` (the numeric id `list_repositories` reports) and an optional " +
+    "Takes `repository_id` (the numeric id `list_repositories` reports, or its `owner/name`, case-insensitive; the bridge sends it URL-encoded) and an optional " +
     "`name`, which the server defaults when omitted. " +
     "Authorization is the `keys_manage` capability — a member without it is refused 403 " +
     "in SpecGuard's own words. " +
@@ -64,8 +64,9 @@ const createRepositoryApiKey: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository to mint the key for — its numeric id, as `add_repository` " +
-          "returns and `list_repositories` reports, not the `org/repo` handle.",
+          "The repository to mint the key for — its numeric id (as `add_repository` " +
+          "returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
       name: {
         type: "string",

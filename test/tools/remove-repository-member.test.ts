@@ -286,10 +286,10 @@ describe("remove_repository_member — the operative prose it teaches", () => {
     assert.match(d, /A 204 means the membership is revoked/);
   });
 
-  it("description: repository_id is the numeric id list_repositories reports, not the org/repo handle", () => {
+  it("description: repository_id is the numeric id or the owner/name list_repositories reports", () => {
     assert.match(
       d,
-      /Takes `repository_id` — the numeric id `list_repositories` reports, not the `org\/repo` handle/,
+      /Takes `repository_id` — the numeric id `list_repositories` reports, or its `owner\/name` \(case-insensitive; the bridge sends it URL-encoded\)/,
     );
   });
 
@@ -324,9 +324,9 @@ describe("remove_repository_member — the operative prose it teaches", () => {
 
   // -- The argument descriptions ----------------------------------------------
 
-  it("repository_id argument: numeric id as add_repository returns and list_repositories reports, not the org/repo handle", () => {
+  it("repository_id argument: numeric id or owner/name as add_repository returns and list_repositories reports", () => {
     assert.match(repositoryIdArg, /The repository the membership belongs to — its numeric id/);
-    assert.match(repositoryIdArg, /as `add_repository` returns and `list_repositories` reports, not the `org\/repo` handle/);
+    assert.match(repositoryIdArg, /as `add_repository` returns and `list_repositories` reports\) or its `owner\/name` \(case-insensitive, as `list_repositories` reports `full_name`\); the bridge sends it URL-encoded/);
   });
 
   it("member_id argument: a MEMBERSHIP id (not a user id, not the handle), a foreign id is 404, sourced from `id`, pass as a string not a number", () => {
@@ -347,7 +347,7 @@ describe("remove_repository_member — the operative prose it teaches", () => {
   it("README: argument table — member_id is the MEMBERSHIP row id, not a user id, scoped to repository_id (foreign id 404)", () => {
     assert.match(
       section,
-      /\| `repository_id` \| the repository the membership belongs to — its numeric `id`, as `add_repository` returns and `list_repositories` reports, not the `org\/repo` handle \|/,
+      /\| `repository_id` \| the repository the membership belongs to — its numeric `id` \(as `add_repository` returns and `list_repositories` reports\) or its `owner\/name` \(case-insensitive, as `list_repositories` reports `full_name`\); the bridge sends it URL-encoded \|/,
     );
     assert.match(
       section,

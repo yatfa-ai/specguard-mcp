@@ -69,7 +69,7 @@ const removeRepositoryRun: ToolDefinition = {
     "answers, because a run is repository history and removing one is bounded above by " +
     "removing the repository; a member without it is refused 403 in SpecGuard's own " +
     "words. A 204 means the run is deleted. " +
-    "Takes `repository_id` (the numeric id `list_repositories` reports) and `run_id` — " +
+    "Takes `repository_id` (the numeric id `list_repositories` reports, or its `owner/name`, case-insensitive; the bridge sends it URL-encoded) and `run_id` — " +
     "the numeric id served on `latest_run.id` and on every `history[]` row of " +
     "`get_repository_overview`. " +
     "It authenticates with EITHER of this server's two repository-administration credentials, " +
@@ -87,8 +87,9 @@ const removeRepositoryRun: ToolDefinition = {
       repository_id: {
         type: "string",
         description:
-          "The repository the run belongs to — its numeric id, as `add_repository` " +
-          "returns and `list_repositories` reports, not the `org/repo` handle.",
+          "The repository the run belongs to — its numeric id (as `add_repository` " +
+          "returns and `list_repositories` reports) or its `owner/name` (case-insensitive, as " +
+          "`list_repositories` reports `full_name`); the bridge sends it URL-encoded.",
       },
       run_id: {
         type: "string",
