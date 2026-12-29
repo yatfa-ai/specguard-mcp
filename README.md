@@ -1642,7 +1642,7 @@ npm run typecheck  # types only
 
 ## License
 
-ISC
+MIT
 
 ---
 
