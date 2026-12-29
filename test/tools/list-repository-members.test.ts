@@ -65,19 +65,15 @@ describe("list_repository_members", () => {
     assert.deepEqual(result.structured, JSON.parse(BODY));
   });
 
-  it("refuses a missing or blank repository_id before anything is sent", async () => {
+  it("refuses a non-string repository_id before anything is sent", async () => {
     const http = stubFetch({ status: 200, body: BODY });
 
     await rejects(
-      listRepositoryMembers.run({}, toolContext({ env: USER_ENV, fetch: http.fetch })),
-      /`repository_id` is required/,
-    );
-    await rejects(
       listRepositoryMembers.run(
-        { repository_id: " " },
+        { repository_id: 42 },
         toolContext({ env: USER_ENV, fetch: http.fetch }),
       ),
-      /`repository_id` must not be blank/,
+      /`repository_id` must be a string/,
     );
     assert.equal(http.requests.length, 0, "a malformed call must not cost a request");
   });

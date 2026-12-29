@@ -81,12 +81,12 @@ describe("list_repository_agent_keys", () => {
     assert.deepEqual(JSON.parse(result.text), result.structured);
   });
 
-  it("refuses a missing repository_id before anything is sent", async () => {
+  it("refuses a non-string repository_id before anything is sent", async () => {
     const http = stubFetch({ status: 200, body: BODY });
 
     await rejects(
-      listRepositoryAgentKeys.run({}, toolContext({ env: USER_ENV, fetch: http.fetch })),
-      /`repository_id` is required/,
+      listRepositoryAgentKeys.run({ repository_id: 42 }, toolContext({ env: USER_ENV, fetch: http.fetch })),
+      /`repository_id` must be a string/,
     );
     assert.equal(http.requests.length, 0);
   });
