@@ -433,6 +433,30 @@ export const AGENT_CREDENTIAL: Credential = {
 };
 
 /**
+ * How to say a key KIND in a sentence, keyed by its prefix — the one place the
+ * prefix-to-phrase mapping lives, so a message that names a held key reads the
+ * same wherever it is authored. Like `PREFIX_SLOTS` this is DESCRIPTION, not
+ * enforcement: it is read to say what an operator holds, never to decide
+ * whether the deployment will accept it. A value no prefix names has no entry
+ * and is described neutrally by the caller — calling it "an sgk_… key" because
+ * it sat in the repository slot would be the wrong-cause naming this exists to
+ * stop.
+ */
+const KEY_KIND_PHRASES: Readonly<Record<string, string>> = {
+  sgk_: "an sgk_… repository key",
+  sgu_: "an sgu_… user key",
+  sga_: "an sga_… agent key",
+};
+
+/** The phrase for a held key, read from its PREFIX; `undefined` when no prefix names it. */
+function keyKindPhrase(key: string): string | undefined {
+  for (const [prefix, phrase] of Object.entries(KEY_KIND_PHRASES)) {
+    if (key.startsWith(prefix)) return phrase;
+  }
+  return undefined;
+}
+
+/**
  * The name to speak when no variable was set at all — the message is telling
  * someone to set one, and this is the spelling the rest of the toolchain reads.
  *
@@ -653,8 +677,18 @@ function requireCredentialledApiConfig(
   }
 
   if (missing.length > 0) {
+    // When the needed slot is empty but the config holds a key of a kind this
+    // tool does not admit, the real cause is the WRONG KIND, not a missing
+    // variable — so say what is held, from its PREFIX (never from the slot it
+    // sits in), before the shared "is not set" sentence. Only read when the key
+    // is missing, and never changes which slot a helper reads: the bridge does
+    // not lend a key of the wrong kind, it only names it.
+    const heldClause = apiKey === undefined ? describeHeldWrongKinds(config, admissible) : undefined;
+
     throw new ConfigError(
-      `This tool talks to a SpecGuard deployment, and ${missing.join(" and ")} ` +
+      "This tool talks to a SpecGuard deployment, and " +
+        (heldClause === undefined ? "" : `${heldClause.cause}. ${missing.join(" and ")} `) +
+        (heldClause === undefined ? `${missing.join(" and ")} ` : "") +
         `${missing.length === 1 ? "is" : "are"} not set in the MCP server's environment. ` +
         "Set them in your MCP client's server config " +
         `(${endpointVariable} is your deployment's root URL, ` +
@@ -662,6 +696,7 @@ function requireCredentialledApiConfig(
           .map((entry) => `${entry.variable} an ${entry.prefix}… key ${entry.issuedFrom}`)
           .join(", or ") +
         "). " +
+        (heldClause === undefined ? "" : `${heldClause.keep} `) +
         "Tools that do not reach the deployment are unaffected.",
     );
   }
@@ -673,6 +708,51 @@ function requireCredentialledApiConfig(
     credential,
     requestTimeoutMs: config.requestTimeoutMs,
   };
+}
+
+/**
+ * The clause naming key(s) the config holds that this tool does not admit —
+ * `undefined` when nothing of the wrong kind is held, which is the cue for the
+ * caller to leave the nothing-held sentence byte-identical.
+ *
+ * "Held" is read from all three slots of the config and filtered by what the
+ * tool admits: the helper's own key slot is `undefined` by the time this runs,
+ * so the held kind cannot be read from it. A slot holding a value no prefix
+ * names is described neutrally and never as an `sgk_` key.
+ */
+function describeHeldWrongKinds(
+  config: Config,
+  admissible: readonly Credential[],
+): { readonly cause: string; readonly keep: string } | undefined {
+  const admittedPrefixes = admissible.map((entry) => entry.prefix);
+  const held = [config.apiKey, config.userApiKey, config.agentApiKey].filter(
+    (key): key is string => key !== undefined && !admittedPrefixes.some((prefix) => key.startsWith(prefix)),
+  );
+  if (held.length === 0) return undefined;
+
+  const phrases = held.map(keyKindPhrase);
+  const needs = admissible.map((entry) => KEY_KIND_PHRASES[entry.prefix]).join(" or ");
+
+  let cause: string;
+  if (phrases.every((phrase) => phrase === undefined)) {
+    cause =
+      held.length === 1
+        ? `the configured key is not a key kind this tool accepts — it needs ${needs}`
+        : `the configured keys are not key kinds this tool accepts — it needs ${needs}`;
+  } else {
+    const named = phrases.map((phrase) => phrase ?? "a key no prefix names");
+    cause =
+      `the configured ${held.length === 1 ? "key is" : "keys are"} ${named.join(" and ")}, ` +
+      `which this tool does not accept — it needs ${needs}`;
+  }
+
+  const keep =
+    held.length === 1 && phrases[0] !== undefined
+      ? `The kind is read from the prefix, so keep your ${phrases[0].replace(/^an? /, "")} where it is — ` +
+        "it is not lent to this tool."
+      : "The kind is read from the prefix, so leave the key you already have where it is — " +
+        "it is not lent to this tool.";
+  return { cause, keep };
 }
 
 /**

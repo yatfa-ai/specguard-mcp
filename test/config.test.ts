@@ -469,6 +469,9 @@ describe("requireUserApiConfig", () => {
         assert.ok(error instanceof ConfigError);
         assert.match(error.message, /SPECGUARD_USER_API_KEY is not set/);
         assert.match(error.message, /an sgu_… key/);
+        // The cause is the held kind, not only a missing variable.
+        assert.match(error.message, /the configured key is an sgk_… repository key, which this tool does not accept/);
+        assert.match(error.message, /it needs an sgu_… user key\./);
         return true;
       },
     );
@@ -479,6 +482,7 @@ describe("requireUserApiConfig", () => {
         assert.ok(error instanceof ConfigError);
         assert.match(error.message, /SPECGUARD_API_KEY is not set/);
         assert.match(error.message, /an sgk_… key/);
+        assert.match(error.message, /the configured key is an sgu_… user key, which this tool does not accept/);
         return true;
       },
     );
@@ -554,6 +558,10 @@ describe("requireAgentApiConfig", () => {
           assert.ok(error instanceof ConfigError);
           assert.match(error.message, /SPECGUARD_AGENT_API_KEY is not set/);
           assert.match(error.message, /an sga_… key/);
+          assert.match(
+            error.message,
+            new RegExp(`the configured key is ${otherValue.startsWith("sgk_") ? "an sgk_… repository" : "an sgu_… user"} key, which this tool does not accept — it needs an sga_… agent key\\.`),
+          );
           // The variable the operator DID set is not the one reported missing.
           assert.doesNotMatch(error.message, new RegExp(`${otherVariable} is not set`));
           return true;
@@ -568,7 +576,7 @@ describe("requireAgentApiConfig", () => {
     );
     assert.throws(
       () => requireUserApiConfig(loadConfig({ ...ENDPOINT, SPECGUARD_AGENT_API_KEY: "sga_abc" })),
-      /SPECGUARD_USER_API_KEY is not set/,
+      /the configured key is an sga_… agent key, which this tool does not accept — it needs an sgu_… user key\. SPECGUARD_USER_API_KEY is not set/,
     );
   });
 
@@ -656,6 +664,10 @@ describe("requireUserOrAgentApiConfig", () => {
         assert.ok(error instanceof ConfigError);
         assert.match(error.message, /SPECGUARD_USER_API_KEY or SPECGUARD_AGENT_API_KEY is not set/);
         assert.doesNotMatch(error.message, /SPECGUARD_API_KEY is not set/);
+        assert.match(
+          error.message,
+          /the configured key is an sgk_… repository key, which this tool does not accept — it needs an sgu_… user key or an sga_… agent key\./,
+        );
         return true;
       },
     );
@@ -937,6 +949,97 @@ describe("the configuration sentences an operator reads — pinned as whole lite
         "SPECGUARD_AGENT_API_KEY an sga_… key issued from your account page's Agent keys panel). " +
         "Tools that do not reach the deployment are unaffected.",
     );
+  });
+
+  it("names the held key's kind, from its prefix, when the tool needs a different kind", () => {
+    const tool = "This tool talks to a SpecGuard deployment, and ";
+    const keep = "Tools that do not reach the deployment are unaffected.";
+    const repositoryKept =
+      "The kind is read from the prefix, so keep your sgk_… repository key where it is — " +
+      "it is not lent to this tool. ";
+
+    assert.equal(
+      message(() => requireUserApiConfig(loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_API_KEY: "sgk_abc" }))),
+      tool +
+        "the configured key is an sgk_… repository key, which this tool does not accept — " +
+        "it needs an sgu_… user key. " +
+        "SPECGUARD_USER_API_KEY is not set in the MCP server's environment. " +
+        "Set them in your MCP client's server config " +
+        "(SPECGUARD_ENDPOINT is your deployment's root URL, " +
+        "SPECGUARD_USER_API_KEY an sgu_… key issued from your account page). " +
+        repositoryKept +
+        keep,
+    );
+
+    assert.equal(
+      message(() =>
+        requireUserOrAgentApiConfig(loadConfig({ SPECGUARD_API_KEY: "sgk_abc" })),
+      ),
+      tool +
+        "the configured key is an sgk_… repository key, which this tool does not accept — " +
+        "it needs an sgu_… user key or an sga_… agent key. " +
+        "SPECGUARD_ENDPOINT and SPECGUARD_USER_API_KEY or SPECGUARD_AGENT_API_KEY are not set " +
+        "in the MCP server's environment. " +
+        "Set them in your MCP client's server config " +
+        "(SPECGUARD_ENDPOINT is your deployment's root URL, " +
+        "SPECGUARD_USER_API_KEY an sgu_… key issued from your account page, or " +
+        "SPECGUARD_AGENT_API_KEY an sga_… key issued from your account page's Agent keys panel). " +
+        repositoryKept +
+        keep,
+    );
+
+    assert.equal(
+      message(() => requireUserApiConfig(loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_AGENT_API_KEY: "sga_abc" }))),
+      tool +
+        "the configured key is an sga_… agent key, which this tool does not accept — " +
+        "it needs an sgu_… user key. " +
+        "SPECGUARD_USER_API_KEY is not set in the MCP server's environment. " +
+        "Set them in your MCP client's server config " +
+        "(SPECGUARD_ENDPOINT is your deployment's root URL, " +
+        "SPECGUARD_USER_API_KEY an sgu_… key issued from your account page). " +
+        "The kind is read from the prefix, so keep your sga_… agent key where it is — " +
+        "it is not lent to this tool. " +
+        keep,
+    );
+  });
+
+  it("reads the held kind from the prefix, so the reverse pairing and the slot a key was filed in agree", () => {
+    // sgu_ under the agent helper; and an sgk_ filed under the USER variable is
+    // still described as a repository key because the prefix decides.
+    assert.match(
+      message(() => requireAgentApiConfig(loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_USER_API_KEY: "sgu_abc" }))),
+      /the configured key is an sgu_… user key, which this tool does not accept — it needs an sga_… agent key\. SPECGUARD_AGENT_API_KEY is not set/,
+    );
+    assert.match(
+      message(() => requireUserApiConfig(loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_USER_API_KEY: "sgk_abc" }))),
+      /the configured key is an sgk_… repository key, which this tool does not accept/,
+    );
+  });
+
+  it("describes two wrong-kind keys together without picking one", () => {
+    assert.match(
+      message(() =>
+        requireUserApiConfig(
+          loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_API_KEY: "sgk_abc", SPECGUARD_AGENT_API_KEY: "sga_abc" }),
+        ),
+      ),
+      /the configured keys are an sgk_… repository key and an sga_… agent key, which this tool does not accept — it needs an sgu_… user key\./,
+    );
+  });
+
+  it("uses neutral wording for an unprefixed token and never claims it is an sgk_ key", () => {
+    const text = message(() =>
+      requireUserApiConfig(loadConfig({ SPECGUARD_ENDPOINT: ENDPOINT, SPECGUARD_API_KEY: "plain-token" })),
+    );
+    assert.match(text, /the configured key is not a key kind this tool accepts — it needs an sgu_… user key\. /);
+    assert.doesNotMatch(text, /the configured key is an sg[kua]_/);
+    assert.doesNotMatch(text, /sgk_… repository key where it is/);
+    assert.match(text, /SPECGUARD_USER_API_KEY is not set/);
+  });
+
+  it("keeps the endpoint in the same sentence as a wrong-kind cause", () => {
+    const text = message(() => requireAgentApiConfig(loadConfig({ SPECGUARD_USER_API_KEY: "sgu_abc" })));
+    assert.match(text, /SPECGUARD_ENDPOINT and SPECGUARD_AGENT_API_KEY are not set in the MCP server's environment\./);
   });
 
   it("tells the credential-free tool where to set the endpoint and that no key is needed", () => {
