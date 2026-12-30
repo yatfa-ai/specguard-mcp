@@ -1,6 +1,6 @@
 {
   "name": "specguard-mcp",
-  "version": "0.1.65",
+  "version": "0.1.66",
   "description": "MCP server exposing SpecGuard suite intelligence to AI coding agents",
   "license": "MIT",
   "type": "module",
